@@ -8,7 +8,6 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-import lombok.RequiredArgsConstructor;
 import safemama.common.exception.BusinessException;
 import safemama.common.exception.ResourceNotFoundException;
 import safemama.common.util.PhoneNumberUtils;
@@ -29,7 +28,6 @@ import safemama.security.repository.UtilisateurRepository;
  * Service métier d'authentification : connexion, profil courant, déconnexion et changement de mot de passe.
  */
 @Service
-@RequiredArgsConstructor
 public class AuthService {
 
     private final UtilisateurRepository utilisateurRepository;
@@ -38,6 +36,28 @@ public class AuthService {
     private final JournalAccesService journalAccesService;
     private final UtilisateurMapper utilisateurMapper;
     private final SecurityProperties securityProperties;
+    /**
+     * Empreinte Argon2id factice calculée une seule fois au démarrage afin d'égaliser le temps
+     * de réponse lorsqu'un compte est inconnu (protection OWASP contre les Timing Attacks).
+     */
+    private final String dummyPasswordHash;
+
+    public AuthService(
+            UtilisateurRepository utilisateurRepository,
+            PasswordEncoder passwordEncoder,
+            JwtService jwtService,
+            JournalAccesService journalAccesService,
+            UtilisateurMapper utilisateurMapper,
+            SecurityProperties securityProperties
+    ) {
+        this.utilisateurRepository = utilisateurRepository;
+        this.passwordEncoder = passwordEncoder;
+        this.jwtService = jwtService;
+        this.journalAccesService = journalAccesService;
+        this.utilisateurMapper = utilisateurMapper;
+        this.securityProperties = securityProperties;
+        this.dummyPasswordHash = passwordEncoder.encode("safemama-dummy-timing-guard");
+    }
 
     /**
      * Authentifie un utilisateur (téléphone ou e-mail + mot de passe) et retourne un JWT.
@@ -55,6 +75,8 @@ public class AuthService {
 
         Optional<Utilisateur> optUser = findByPhoneOrEmail(rawIdentifiant);
         if (optUser.isEmpty()) {
+            // Vérification factice Argon2id pour empêcher l'énumération de comptes par mesure du temps de réponse
+            passwordEncoder.matches(request.motDePasse(), dummyPasswordHash);
             journalAccesService.enregistrer(
                     null, rawIdentifiant, TypeEvenementAcces.LOGIN_FAILURE, false, adresseIp, "Compte introuvable"
             );

@@ -46,4 +46,6 @@ public interface UtilisateurRepository extends JpaRepository<Utilisateur, Long> 
     long countByRoleAndCspsIdAndCreatedAtBetween(Role role, Long cspsId, Instant debut, Instant fin);
         @EntityGraph(attributePaths = "csps")
     Optional<Utilisateur> findWithCspsById(Long id);
+    
+    long countByRoleAndCspsIdAndActifTrue(Role role, Long cspsId);
 }

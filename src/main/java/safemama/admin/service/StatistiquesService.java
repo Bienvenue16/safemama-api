@@ -40,10 +40,10 @@ public class StatistiquesService {
 
         long patientes = compterPatientes(cspsId, debut, fin);
         long agentsActifs = cspsId != null
-                ? utilisateurRepository.countByRoleAndCspsId(Role.AGENT_SANTE, cspsId)
+                ? utilisateurRepository.countByRoleAndCspsIdAndActifTrue(Role.AGENT_SANTE, cspsId)
                 : utilisateurRepository.countByRoleAndActifTrue(Role.AGENT_SANTE);
         long ascActifs = cspsId != null
-                ? utilisateurRepository.countByRoleAndCspsId(Role.ASC, cspsId)
+                ? utilisateurRepository.countByRoleAndCspsIdAndActifTrue(Role.ASC, cspsId)
                 : utilisateurRepository.countByRoleAndActifTrue(Role.ASC);
 
         // Si le Module 3 n'est pas encore branché, les compteurs affichent proprement 0

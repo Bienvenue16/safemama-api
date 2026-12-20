@@ -26,3 +26,5 @@ safemama:
     login:
       max-failed-attempts: ${MAX_FAILED_LOGIN_ATTEMPTS:5}
       lockout-duration-minutes: ${LOCKOUT_DURATION_MINUTES:15}
+    cors:
+      allowed-origins: ${CORS_ALLOWED_ORIGINS:http://localhost:4200,http://127.0.0.1:4200}

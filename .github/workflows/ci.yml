@@ -1,0 +1,34 @@
+name: CI - SafeMama API
+
+on:
+  push:
+    branches:
+      - main
+      - develop
+      - "feature/**"
+  pull_request:
+    branches:
+      - main
+      - develop
+
+jobs:
+  build-and-test:
+    name: Build & Tests (Java 21)
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Récupérer le code source
+        uses: actions/checkout@v4
+
+      - name: Installer Java 21 (Temurin) avec cache Maven
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+          cache: maven
+
+      - name: Rendre le Maven Wrapper exécutable sous Linux
+        run: chmod +x mvnw
+
+      - name: Compiler, exécuter les tests et packager l'API
+        run: ./mvnw --batch-mode verify

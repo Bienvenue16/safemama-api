@@ -37,7 +37,7 @@ public class AuthController {
             @Valid @RequestBody LoginRequest request,
             HttpServletRequest httpRequest
     ) {
-        return ResponseEntity.ok(authService.login(request, extractClientIp(httpRequest)));
+        return ResponseEntity.ok(authService.login(request, httpRequest.getRemoteAddr()));
     }
 
     @GetMapping("/me")
@@ -52,7 +52,7 @@ public class AuthController {
             @AuthenticationPrincipal AuthenticatedUser currentUser,
             HttpServletRequest httpRequest
     ) {
-        authService.logout(currentUser.id(), extractClientIp(httpRequest));
+        authService.logout(currentUser.id(), httpRequest.getRemoteAddr());
         return ResponseEntity.noContent().build();
     }
 
@@ -63,18 +63,7 @@ public class AuthController {
             @Valid @RequestBody ChangePasswordRequest request,
             HttpServletRequest httpRequest
     ) {
-        authService.changePassword(currentUser.id(), request, extractClientIp(httpRequest));
+        authService.changePassword(currentUser.id(), request, httpRequest.getRemoteAddr());
         return ResponseEntity.noContent().build();
-    }
-
-    /**
-     * Récupère l'IP réelle du client (gère aussi le cas d'un reverse proxy via X-Forwarded-For).
-     */
-    private String extractClientIp(HttpServletRequest request) {
-        String forwardedFor = request.getHeader("X-Forwarded-For");
-        if (forwardedFor != null && !forwardedFor.isBlank()) {
-            return forwardedFor.split(",")[0].trim();
-        }
-        return request.getRemoteAddr();
     }
 }

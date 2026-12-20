@@ -3,6 +3,7 @@ package safemama.admin.dto;
 import jakarta.validation.constraints.Email;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
 import safemama.security.entity.Role;
 
@@ -26,7 +27,10 @@ public record CreateCompteRequest(
         String email,
 
         @NotBlank(message = "Le mot de passe initial est obligatoire")
-        @Size(min = 8, max = 128, message = "Le mot de passe doit contenir au moins 8 caractères")
+        @Pattern(
+                regexp = "^(?=.*[a-z])(?=.*[A-Z])(?=.*\\d).{8,128}$",
+                message = "Le mot de passe doit contenir entre 8 et 128 caractères, dont une majuscule, une minuscule et un chiffre"
+        )
         String motDePasseInitial,
 
         @NotNull(message = "Le rôle est obligatoire")
