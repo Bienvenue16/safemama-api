@@ -1,0 +1,20 @@
+spring:
+  datasource:
+    url: jdbc:h2:mem:safemama_test;MODE=PostgreSQL;DATABASE_TO_LOWER=TRUE;DEFAULT_NULL_ORDERING=HIGH
+    driver-class-name: org.h2.Driver
+    username: sa
+    password:
+  jpa:
+    show-sql: false
+    hibernate:
+      ddl-auto: validate
+  flyway:
+    enabled: true
+
+safemama:
+  security:
+    jwt:
+      secret: dGVzdC1zZWNyZXQta2V5LWZvci1zYWZlbWFtYS1qd3QtbWluaW11bS0zMi1ieXRlcyE=
+  admin:
+    bootstrap:
+      enabled: false

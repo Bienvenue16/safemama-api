@@ -1,0 +1,138 @@
+package safemama.common.exception;
+
+import java.time.Instant;
+import java.util.LinkedHashMap;
+import java.util.Map;
+
+import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
+import org.springframework.http.converter.HttpMessageNotReadableException;
+import org.springframework.security.access.AccessDeniedException;
+import org.springframework.security.core.AuthenticationException;
+import org.springframework.validation.FieldError;
+import org.springframework.web.bind.MethodArgumentNotValidException;
+import org.springframework.web.bind.annotation.ExceptionHandler;
+import org.springframework.web.bind.annotation.RestControllerAdvice;
+
+import jakarta.servlet.http.HttpServletRequest;
+import lombok.extern.slf4j.Slf4j;
+import safemama.common.dto.ApiErrorResponse;
+
+/**
+ * Gestionnaire global des exceptions REST.
+ * Garantit un format JSON uniforme (ApiErrorResponse) sur toute l'API
+ * sans jamais exposer de détails techniques sensibles au client.
+ */
+@Slf4j
+@RestControllerAdvice
+public class GlobalExceptionHandler {
+
+    /**
+     * Gère toutes les exceptions métier héritant d'ApiException (404, 409, 400, 403, etc.).
+     */
+    @ExceptionHandler(ApiException.class)
+    public ResponseEntity<ApiErrorResponse> handleApiException(
+            ApiException ex,
+            HttpServletRequest request
+    ) {
+        return buildResponse(ex.getStatus(), ex.getErrorCode(), ex.getMessage(), request, null);
+    }
+
+    /**
+     * Gère les erreurs de validation Bean Validation (@Valid sur les DTO entrants).
+     */
+    @ExceptionHandler(MethodArgumentNotValidException.class)
+    public ResponseEntity<ApiErrorResponse> handleValidation(
+            MethodArgumentNotValidException ex,
+            HttpServletRequest request
+    ) {
+        Map<String, String> fieldErrors = new LinkedHashMap<>();
+        for (FieldError error : ex.getBindingResult().getFieldErrors()) {
+            // putIfAbsent conserve le premier message si un champ viole plusieurs contraintes
+            fieldErrors.putIfAbsent(error.getField(), error.getDefaultMessage());
+        }
+        return buildResponse(
+                HttpStatus.BAD_REQUEST,
+                "VALIDATION_ERROR",
+                "Certains champs sont invalides",
+                request,
+                fieldErrors
+        );
+    }
+
+    /**
+     * Gère un corps JSON illisible ou un type de donnée invalide (ex. texte à la place d'un nombre).
+     */
+    @ExceptionHandler(HttpMessageNotReadableException.class)
+    public ResponseEntity<ApiErrorResponse> handleMalformedJson(
+            HttpMessageNotReadableException ex,
+            HttpServletRequest request
+    ) {
+        return buildResponse(
+                HttpStatus.BAD_REQUEST,
+                "MALFORMED_JSON",
+                "Le corps de la requête est invalide ou mal formé",
+                request,
+                null
+        );
+    }
+
+    /**
+     * Gère les refus d'autorisation RBAC déclenchés par Spring Security (@PreAuthorize).
+     */
+    @ExceptionHandler(AccessDeniedException.class)
+    public ResponseEntity<ApiErrorResponse> handleAccessDenied(
+            AccessDeniedException ex,
+            HttpServletRequest request
+    ) {
+        return buildResponse(HttpStatus.FORBIDDEN, "ACCESS_DENIED", "Accès refusé", request, null);
+    }
+
+    /**
+     * Gère les tentatives d'accès sans authentification valide.
+     */
+    @ExceptionHandler(AuthenticationException.class)
+    public ResponseEntity<ApiErrorResponse> handleAuthentication(
+            AuthenticationException ex,
+            HttpServletRequest request
+    ) {
+        return buildResponse(HttpStatus.UNAUTHORIZED, "UNAUTHORIZED", "Authentification requise", request, null);
+    }
+
+    /**
+     * Filet de sécurité final : journalise l'erreur réelle côté serveur
+     * mais retourne un message générique au client (sécurité).
+     */
+    @ExceptionHandler(Exception.class)
+    public ResponseEntity<ApiErrorResponse> handleUnexpected(
+            Exception ex,
+            HttpServletRequest request
+    ) {
+        log.error("Erreur interne non gérée sur {}", request.getRequestURI(), ex);
+        return buildResponse(
+                HttpStatus.INTERNAL_SERVER_ERROR,
+                "INTERNAL_ERROR",
+                "Une erreur interne est survenue",
+                request,
+                null
+        );
+    }
+
+    private ResponseEntity<ApiErrorResponse> buildResponse(
+            HttpStatus status,
+            String code,
+            String message,
+            HttpServletRequest request,
+            Map<String, String> fieldErrors
+    ) {
+        ApiErrorResponse body = new ApiErrorResponse(
+                Instant.now(),
+                status.value(),
+                code,
+                message,
+                request.getRequestURI(),
+                fieldErrors
+        );
+        return ResponseEntity.status(status).body(body);
+    }
+}
