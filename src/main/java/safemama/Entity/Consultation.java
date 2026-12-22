@@ -7,6 +7,7 @@ import java.time.LocalDate;
 import jakarta.persistence.*;
 import lombok.*;
 import safemama.security.entity.Utilisateur;
+import safemama.suivi.entity.EcheanceSuivi;
 
 @Entity
 @Table(name = "consultations")
@@ -24,6 +25,10 @@ public class Consultation {
     @ManyToOne(fetch = FetchType.LAZY, optional = false)
     @JoinColumn(name = "dossier_id", nullable = false)
     private DossierSuivi dossier;
+
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "echeance_id")
+    private EcheanceSuivi echeance;
 
     @Column(name = "date_consultation", nullable = false)
     private LocalDate dateConsultation;
