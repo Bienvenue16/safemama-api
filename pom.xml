@@ -122,6 +122,20 @@
 			<artifactId>h2</artifactId>
 			<scope>test</scope>
 		</dependency>
+
+				<!-- Génération des documents PDF -->
+		<dependency>
+    		<groupId>org.apache.pdfbox</groupId>
+    		<artifactId>pdfbox</artifactId>
+    		<version>3.0.5</version>
+		</dependency>
+
+				<!-- Génération des classeurs Excel -->
+		<dependency>
+    		<groupId>org.apache.poi</groupId>
+    		<artifactId>poi-ooxml</artifactId>
+    		<version>5.4.1</version>
+		</dependency>
 	</dependencies>
 
 	<build>
