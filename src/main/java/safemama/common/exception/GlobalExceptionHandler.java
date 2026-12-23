@@ -4,6 +4,7 @@ import java.time.Instant;
 import java.util.LinkedHashMap;
 import java.util.Map;
 
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
@@ -97,6 +98,24 @@ public class GlobalExceptionHandler {
             HttpServletRequest request
     ) {
         return buildResponse(HttpStatus.UNAUTHORIZED, "UNAUTHORIZED", "Authentification requise", request, null);
+    }
+
+    /**
+     * Gère les violations de contraintes d'unicité en base (ex. créations ou mises à jour concurrentes).
+     */
+    @ExceptionHandler(DataIntegrityViolationException.class)
+    public ResponseEntity<ApiErrorResponse> handleDataIntegrityViolation(
+            DataIntegrityViolationException ex,
+            HttpServletRequest request
+    ) {
+        log.warn("Violation de contrainte d'intégrité sur {}", request.getRequestURI());
+        return buildResponse(
+                HttpStatus.CONFLICT,
+                "CONFLICT",
+                "Conflit de données : une ressource identique ou une mise à jour concurrente existe déjà",
+                request,
+                null
+        );
     }
 
     /**

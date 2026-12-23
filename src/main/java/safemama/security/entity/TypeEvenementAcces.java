@@ -16,5 +16,6 @@ public enum TypeEvenementAcces {
     CSPS_CREATED,
     CSPS_UPDATED,
     CSPS_DISABLED,
+    CSPS_REACTIVATED,
     CALENDAR_RULES_UPDATED
 }

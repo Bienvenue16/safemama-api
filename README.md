@@ -58,9 +58,10 @@ Les autres modules de l'équipe suivent exactement la même convention sous `saf
    http://localhost:8080/swagger-ui.html
 
 ### Compte administrateur initial (`dev` uniquement)
-Créé automatiquement au premier démarrage si aucun admin n'existe :
-- **Téléphone :** `+22670000001` *(ou `70000001`)*
-- **Mot de passe :** `Admin@2026!`
+Créé automatiquement au premier démarrage **uniquement lorsque `SPRING_PROFILES_ACTIVE=dev`** si aucun admin n'existe (désactivé en `test` et `prod`).  
+> **Sécurité :** ne jamais réutiliser les identifiants ni la clé JWT de secours du profil `dev` dans un environnement partagé ou en production. Voir `.env.example` pour la configuration par variables d'environnement.
+- **Téléphone par défaut (dev local) :** `+22670000001` *(surchargeable via `BOOTSTRAP_ADMIN_PHONE`)*
+- **Mot de passe par défaut (dev local) :** `Admin@2026!` *(surchargeable via `BOOTSTRAP_ADMIN_PASSWORD`)*
 
 ---
 
@@ -88,6 +89,7 @@ Les tests utilisent **H2 en mémoire (mode PostgreSQL)** et jouent les vraies mi
 | `GET / POST` | `/api/v1/admin/csps` | Lister / Créer un CSPS (contrôle de doublon `nom + localite`) |
 | `GET / PUT` | `/api/v1/admin/csps/{id}` | Consulter / Modifier un CSPS |
 | `PATCH` | `/api/v1/admin/csps/{id}/desactiver` | Désactiver un CSPS sans supprimer l'historique |
+| `PATCH` | `/api/v1/admin/csps/{id}/reactiver` | Réactiver un CSPS précédemment désactivé |
 | `GET / POST` | `/api/v1/admin/comptes` | Lister (filtres `role`, `cspsId`) / Créer un compte |
 | `GET / PUT` | `/api/v1/admin/comptes/{id}` | Consulter / Modifier un compte |
 | `PATCH` | `/api/v1/admin/comptes/{id}/desactiver` | Désactiver un compte + révocation immédiate JWT |
@@ -100,7 +102,19 @@ Les tests utilisent **H2 en mémoire (mode PostgreSQL)** et jouent les vraies mi
 
 ---
 
-## 6. Déploiement en production (profil `prod`)
+## 6. Migrations Flyway et historique
+
+- Les scripts communs sont placés dans `src/main/resources/db/migration/`.
+- Les contraintes spécifiques au moteur SQL sont séparées via `{vendor}` :
+  - `db/migration-vendor/postgresql/V9__audit_module1_unicite.sql` (index unique partiel `WHERE actif = TRUE` sur `regles_calendrier` + index unique fonctionnel insensible à la casse sur `csps`).
+  - `db/migration-vendor/h2/V9__audit_module1_unicite.sql` (équivalent exact pour la suite de tests H2/CI).
+- **Règle Flyway :** ne jamais supprimer ni modifier une migration déjà enregistrée (y compris d'éventuels scripts historiques vides comme `V3` ou `V5` sur d'autres branches) afin de ne pas casser les checksums des bases existantes ; toute évolution passe par une nouvelle migration numérotée.
+
+---
+
+## 7. Déploiement en production (profil `prod`)
+
+> **Vérification obligatoire avant mise en ligne :** confirmer que `SPRING_PROFILES_ACTIVE=prod` est bien défini afin que le bootstrap administrateur et Swagger soient désactivés et que `JWT_SECRET` soit exigé par variable d'environnement (voir `.env.example`).
 
 1. **Compiler le livrable JAR :**
    ```bash
@@ -122,7 +136,7 @@ Les tests utilisent **H2 en mémoire (mode PostgreSQL)** et jouent les vraies mi
 
 ---
 
-## 7. Workflow Git de l'équipe
+## 8. Workflow Git de l'équipe
 
 - Ne jamais pousser directement sur `main`.
 - Créer une branche par fonctionnalité depuis `develop` (ou `main`) : `git checkout -b feature/<nom>`.

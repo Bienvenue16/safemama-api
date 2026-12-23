@@ -83,4 +83,14 @@ public class AdminCspsController {
     ) {
         return ResponseEntity.ok(cspsService.desactiver(id, admin.id(), httpRequest.getRemoteAddr()));
     }
+
+    @PatchMapping("/{id}/reactiver")
+    @Operation(summary = "Réactiver un CSPS précédemment désactivé")
+    public ResponseEntity<CspsResponse> reactiver(
+            @PathVariable Long id,
+            @AuthenticationPrincipal AuthenticatedUser admin,
+            HttpServletRequest httpRequest
+    ) {
+        return ResponseEntity.ok(cspsService.reactiver(id, admin.id(), httpRequest.getRemoteAddr()));
+    }
 }
