@@ -4,6 +4,7 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.ApplicationArguments;
 import org.springframework.boot.ApplicationRunner;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
+import org.springframework.context.annotation.Profile;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Component;
 
@@ -19,6 +20,7 @@ import safemama.security.repository.UtilisateurRepository;
  */
 @Slf4j
 @Component
+@Profile("dev")
 @ConditionalOnProperty(prefix = "safemama.admin.bootstrap", name = "enabled", havingValue = "true")
 public class BootstrapAdminRunner implements ApplicationRunner {
 
@@ -58,6 +60,6 @@ public class BootstrapAdminRunner implements ApplicationRunner {
                 .build();
 
         utilisateurRepository.save(admin);
-        log.info("Compte administrateur initial créé (profil dev) : téléphone={}", normalizedPhone);
+        log.info("Compte administrateur initial créé (profil dev uniquement).");
     }
 }

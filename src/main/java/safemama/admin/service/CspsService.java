@@ -54,7 +54,7 @@ public class CspsService {
             throw new ConflictException("Un CSPS portant ce nom existe déjà dans cette localité");
         }
 
-        Csps saved = cspsRepository.save(Csps.builder()
+        Csps saved = cspsRepository.saveAndFlush(Csps.builder()
                 .nom(nom)
                 .localite(localite)
                 .actif(true)
@@ -78,7 +78,7 @@ public class CspsService {
 
         csps.setNom(nom);
         csps.setLocalite(localite);
-        Csps updated = cspsRepository.save(csps);
+        Csps updated = cspsRepository.saveAndFlush(csps);
 
         tracerActionAdmin(adminId, TypeEvenementAcces.CSPS_UPDATED, adresseIp,
                 "Modification CSPS #" + updated.getId() + " (" + updated.getNom() + ")");
@@ -98,6 +98,22 @@ public class CspsService {
 
         tracerActionAdmin(adminId, TypeEvenementAcces.CSPS_DISABLED, adresseIp,
                 "Désactivation CSPS #" + updated.getId() + " (" + updated.getNom() + ")");
+
+        return cspsMapper.toResponse(updated);
+    }
+
+    @Transactional
+    public CspsResponse reactiver(Long id, Long adminId, String adresseIp) {
+        Csps csps = trouverOuErreur(id);
+        if (csps.isActif()) {
+            throw new BusinessException("Ce CSPS est déjà actif");
+        }
+
+        csps.setActif(true);
+        Csps updated = cspsRepository.save(csps);
+
+        tracerActionAdmin(adminId, TypeEvenementAcces.CSPS_REACTIVATED, adresseIp,
+                "Réactivation CSPS #" + updated.getId() + " (" + updated.getNom() + ")");
 
         return cspsMapper.toResponse(updated);
     }
