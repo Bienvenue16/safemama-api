@@ -11,7 +11,9 @@ public record RapportDossierSuiviResponse(
 
         List<EcheanceSuiviResponse> echeances,
 
-        List<VaccinationResponse> vaccinations
+        List<VaccinationResponse> vaccinations,
+
+        List<NourrissonRapportResponse> nourrissons
 
 ) {
 }

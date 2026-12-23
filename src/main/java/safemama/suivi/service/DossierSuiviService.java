@@ -4,6 +4,10 @@ package safemama.suivi.service;
 import java.time.LocalDate;
 import java.util.List;
 
+import safemama.Entity.Nourrisson;
+import safemama.Repository.NourrissonRepository;
+import safemama.patiente.dto.NourrissonResponse;
+
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -28,6 +32,7 @@ import safemama.suivi.dto.ConsultationResponse;
 import safemama.suivi.dto.CreateDossierSuiviRequest;
 import safemama.suivi.dto.DossierSuiviResponse;
 import safemama.suivi.dto.EcheanceSuiviResponse;
+import safemama.suivi.dto.NourrissonRapportResponse;
 import safemama.suivi.dto.RapportDossierSuiviResponse;
 import safemama.suivi.dto.VaccinationResponse;
 import safemama.suivi.entity.CategorieEcheance;
@@ -46,6 +51,7 @@ public class DossierSuiviService {
     private final EcheanceSuiviRepository echeanceSuiviRepository;
     private final VaccinationRepository vaccinationRepository;
     private final CalendrierCpnService calendrierCpnService;
+    private final NourrissonRepository nourrissonRepository;
 
     @Transactional
     public DossierSuiviResponse creerDossier(
@@ -236,12 +242,52 @@ public DossierSuiviResponse modifierDateReference(
                         .map(this::convertirVaccination)
                         .toList();
 
+        List<NourrissonRapportResponse> nourrissons =
+        nourrissonRepository.findByMereId(patienteId)
+                .stream()
+                .map(nourrisson -> {
+
+                    List<EcheanceSuiviResponse> calendrierPev =
+                            echeanceSuiviRepository
+                                    .findByNourrissonIdOrderByDateDebutAsc(
+                                            nourrisson.getId())
+                                    .stream()
+                                    .map(this::convertirEcheance)
+                                    .toList();
+
+                    List<VaccinationResponse> vaccinationsPev =
+                            vaccinationRepository
+                                    .findByEcheanceNourrissonIdOrderByDateAdministrationDesc(
+                                            nourrisson.getId())
+                                    .stream()
+                                    .map(this::convertirVaccination)
+                                    .toList();
+
+                    NourrissonResponse nourrissonResponse =
+                            new NourrissonResponse(
+                                    nourrisson.getId(),
+                                    nourrisson.getMere().getId(),
+                                    nourrisson.getNom(),
+                                    nourrisson.getSexe(),
+                                    nourrisson.getPoids(),
+                                    nourrisson.getDateNaissance(),
+                                    nourrisson.getCreatedAt()
+                            );
+
+                    return new NourrissonRapportResponse(
+                            nourrissonResponse,
+                            calendrierPev,
+                            vaccinationsPev
+                    );
+                })
+                .toList();
         return new RapportDossierSuiviResponse(
-                convertirEnResponse(dossier),
-                consultations,
-                echeances,
-                vaccinations
-        );
+        convertirEnResponse(dossier),
+        consultations,
+        echeances,
+        vaccinations,
+        nourrissons
+);
     }
 
     private void verifierAgentEtAcces(AuthenticatedUser principal) {
