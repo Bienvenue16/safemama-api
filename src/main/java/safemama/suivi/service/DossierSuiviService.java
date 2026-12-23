@@ -4,27 +4,24 @@ package safemama.suivi.service;
 import java.time.LocalDate;
 import java.util.List;
 
-import safemama.Entity.Nourrisson;
-import safemama.Repository.NourrissonRepository;
-import safemama.patiente.dto.NourrissonResponse;
+import lombok.RequiredArgsConstructor;
 
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-import safemama.suivi.dto.UpdateDossierSuiviRequest;
-import safemama.suivi.entity.StatutEcheance;
-
-import lombok.RequiredArgsConstructor;
 import safemama.Entity.Consultation;
 import safemama.Entity.DossierSuivi;
+import safemama.Entity.Nourrisson;
 import safemama.Entity.Patiente;
 import safemama.Entity.TypeDateReference;
 import safemama.Repository.ConsultationRepository;
 import safemama.Repository.DossierSuiviRepository;
+import safemama.Repository.NourrissonRepository;
 import safemama.Repository.PatienteRepository;
 import safemama.common.exception.BusinessException;
 import safemama.common.exception.ForbiddenAccessException;
 import safemama.common.exception.ResourceNotFoundException;
+import safemama.patiente.dto.NourrissonResponse;
 import safemama.security.config.AuthenticatedUser;
 import safemama.security.entity.Role;
 import safemama.security.entity.Utilisateur;
@@ -34,9 +31,11 @@ import safemama.suivi.dto.DossierSuiviResponse;
 import safemama.suivi.dto.EcheanceSuiviResponse;
 import safemama.suivi.dto.NourrissonRapportResponse;
 import safemama.suivi.dto.RapportDossierSuiviResponse;
+import safemama.suivi.dto.UpdateDossierSuiviRequest;
 import safemama.suivi.dto.VaccinationResponse;
 import safemama.suivi.entity.CategorieEcheance;
 import safemama.suivi.entity.EcheanceSuivi;
+import safemama.suivi.entity.StatutEcheance;
 import safemama.suivi.entity.Vaccination;
 import safemama.suivi.repository.EcheanceSuiviRepository;
 import safemama.suivi.repository.VaccinationRepository;
@@ -56,15 +55,20 @@ public class DossierSuiviService {
     @Transactional
     public DossierSuiviResponse creerDossier(
             Long patienteId,
-            CreateDossierSuiviRequest request) {
+            CreateDossierSuiviRequest request,
+            AuthenticatedUser principal) {
 
         Patiente patiente = patienteRepository.findById(patienteId)
-                .orElseThrow(() ->
-                        new ResourceNotFoundException("Patiente introuvable"));
+                .orElseThrow(() -> new ResourceNotFoundException(
+                        "Patiente introuvable"
+                ));
+
+        verifierAgentEtAcces(principal, patiente);
 
         if (dossierSuiviRepository.existsByPatienteId(patienteId)) {
             throw new BusinessException(
-                    "Cette patiente possède déjà un dossier de suivi");
+                    "Cette patiente possède déjà un dossier de suivi"
+            );
         }
 
         validerDateReference(
@@ -75,11 +79,14 @@ public class DossierSuiviService {
         LocalDate dateDernieresRegles = null;
         LocalDate datePrevueAccouchement = null;
 
-        if (request.typeDateReference() == TypeDateReference.DERNIERES_REGLES) {
+        if (request.typeDateReference()
+                == TypeDateReference.DERNIERES_REGLES) {
+
             dateDernieresRegles = request.dateReference();
 
         } else if (request.typeDateReference()
                 == TypeDateReference.DATE_PREVUE_ACCOUCHEMENT) {
+
             datePrevueAccouchement = request.dateReference();
             dateDernieresRegles = request.dateReference().minusDays(280);
         }
@@ -93,98 +100,115 @@ public class DossierSuiviService {
                 .datePrevueAccouchement(datePrevueAccouchement)
                 .build();
 
-        DossierSuivi dossierEnregistre = dossierSuiviRepository.save(dossier);
+        DossierSuivi dossierEnregistre =
+                dossierSuiviRepository.save(dossier);
 
-// Génération automatique des quatre CPN si les dernières règles sont connues.
-if (dossierEnregistre.getDateDernieresRegles() != null) {
-    calendrierCpnService.genererCalendrier(dossierEnregistre);
-}
+        // Génération automatique des quatre CPN
+        // lorsque les dernières règles sont connues.
+        if (dossierEnregistre.getDateDernieresRegles() != null) {
+            calendrierCpnService.genererCalendrier(dossierEnregistre);
+        }
 
-return convertirEnResponse(dossierEnregistre);
+        return convertirEnResponse(dossierEnregistre);
     }
-
 
     @Transactional
-public DossierSuiviResponse modifierDateReference(
-        Long patienteId,
-        UpdateDossierSuiviRequest request) {
+    public DossierSuiviResponse modifierDateReference(
+            Long patienteId,
+            UpdateDossierSuiviRequest request,
+            AuthenticatedUser principal) {
 
-    Patiente patiente = patienteRepository.findById(patienteId)
-            .orElseThrow(() -> new ResourceNotFoundException(
-                    "Patiente introuvable"
-            ));
+        Patiente patiente = patienteRepository.findById(patienteId)
+                .orElseThrow(() -> new ResourceNotFoundException(
+                        "Patiente introuvable"
+                ));
 
-    DossierSuivi dossier = dossierSuiviRepository.findByPatienteId(patienteId)
-            .orElseThrow(() -> new ResourceNotFoundException(
-                    "Aucun dossier de suivi trouvé pour cette patiente"
-            ));
-
-    validerDateReference(
-            request.typeDateReference(),
-            request.dateReference()
-    );
-
-    dossier.setTypeDateReference(request.typeDateReference());
-    dossier.setDateReference(request.dateReference());
-
-    switch (request.typeDateReference()) {
-
-        case DERNIERES_REGLES -> {
-            dossier.setDateDernieresRegles(request.dateReference());
-            dossier.setDatePrevueAccouchement(
-                    request.dateReference().plusDays(280)
-            );
-        }
-
-        case DATE_PREVUE_ACCOUCHEMENT -> {
-            dossier.setDatePrevueAccouchement(request.dateReference());
-            dossier.setDateDernieresRegles(
-                    request.dateReference().minusDays(280)
-            );
-        }
-
-        case NAISSANCE_BEBE -> {
-            dossier.setDateDernieresRegles(null);
-            dossier.setDatePrevueAccouchement(null);
-        }
-    }
-
-    DossierSuivi dossierEnregistre =
-            dossierSuiviRepository.save(dossier);
-
-    if (request.typeDateReference() == TypeDateReference.NAISSANCE_BEBE) {
-
-        // Les CPN futures ne sont plus applicables après la naissance.
-        List<EcheanceSuivi> echeances =
-                echeanceSuiviRepository.findByDossierIdOrderByDateDebutAsc(
-                        dossier.getId()
-                );
-
-        for (EcheanceSuivi echeance : echeances) {
-            if (echeance.getCategorie() == CategorieEcheance.CPN
-                    && echeance.getStatut() != StatutEcheance.REALISEE
-                    && echeance.getStatut() != StatutEcheance.ANNULEE) {
-
-                echeance.setStatut(StatutEcheance.ANNULEE);
-                echeanceSuiviRepository.save(echeance);
-            }
-        }
-
-    } else {
-        calendrierCpnService.recalculerCalendrier(dossierEnregistre);
-    }
-
-    return convertirEnResponse(dossierEnregistre);
-}
-
-    @Transactional(readOnly = true)
-    public DossierSuiviResponse consulterDossier(Long patienteId) {
+        verifierAgentEtAcces(principal, patiente);
 
         DossierSuivi dossier = dossierSuiviRepository
                 .findByPatienteId(patienteId)
-                .orElseThrow(() ->
-                        new ResourceNotFoundException(
-                                "Aucun dossier de suivi trouvé pour cette patiente"));
+                .orElseThrow(() -> new ResourceNotFoundException(
+                        "Aucun dossier de suivi trouvé pour cette patiente"
+                ));
+
+        validerDateReference(
+                request.typeDateReference(),
+                request.dateReference()
+        );
+
+        dossier.setTypeDateReference(request.typeDateReference());
+        dossier.setDateReference(request.dateReference());
+
+        switch (request.typeDateReference()) {
+
+            case DERNIERES_REGLES -> {
+                dossier.setDateDernieresRegles(request.dateReference());
+                dossier.setDatePrevueAccouchement(
+                        request.dateReference().plusDays(280)
+                );
+            }
+
+            case DATE_PREVUE_ACCOUCHEMENT -> {
+                dossier.setDatePrevueAccouchement(request.dateReference());
+                dossier.setDateDernieresRegles(
+                        request.dateReference().minusDays(280)
+                );
+            }
+
+            case NAISSANCE_BEBE -> {
+                dossier.setDateDernieresRegles(null);
+                dossier.setDatePrevueAccouchement(null);
+            }
+        }
+
+        DossierSuivi dossierEnregistre =
+                dossierSuiviRepository.save(dossier);
+
+        if (request.typeDateReference()
+                == TypeDateReference.NAISSANCE_BEBE) {
+
+            // Les CPN futures ne sont plus applicables après la naissance.
+            List<EcheanceSuivi> echeances =
+                    echeanceSuiviRepository
+                            .findByDossierIdOrderByDateDebutAsc(
+                                    dossier.getId()
+                            );
+
+            for (EcheanceSuivi echeance : echeances) {
+
+                if (echeance.getCategorie() == CategorieEcheance.CPN
+                        && echeance.getStatut() != StatutEcheance.REALISEE
+                        && echeance.getStatut() != StatutEcheance.ANNULEE) {
+
+                    echeance.setStatut(StatutEcheance.ANNULEE);
+                    echeanceSuiviRepository.save(echeance);
+                }
+            }
+
+        } else {
+            calendrierCpnService.recalculerCalendrier(dossierEnregistre);
+        }
+
+        return convertirEnResponse(dossierEnregistre);
+    }
+
+    @Transactional(readOnly = true)
+    public DossierSuiviResponse consulterDossier(
+            Long patienteId,
+            AuthenticatedUser principal) {
+
+        Patiente patiente = patienteRepository.findById(patienteId)
+                .orElseThrow(() -> new ResourceNotFoundException(
+                        "Patiente introuvable"
+                ));
+
+        verifierAgentEtAcces(principal, patiente);
+
+        DossierSuivi dossier = dossierSuiviRepository
+                .findByPatienteId(patienteId)
+                .orElseThrow(() -> new ResourceNotFoundException(
+                        "Aucun dossier de suivi trouvé pour cette patiente"
+                ));
 
         return convertirEnResponse(dossier);
     }
@@ -194,31 +218,19 @@ public DossierSuiviResponse modifierDateReference(
             Long patienteId,
             AuthenticatedUser principal) {
 
-        verifierAgentEtAcces(principal);
-
         DossierSuivi dossier = dossierSuiviRepository
                 .findByPatienteId(patienteId)
-                .orElseThrow(() ->
-                        new ResourceNotFoundException(
-                                "Aucun dossier de suivi trouvé pour cette patiente"));
+                .orElseThrow(() -> new ResourceNotFoundException(
+                        "Aucun dossier de suivi trouvé pour cette patiente"
+                ));
 
-        if (dossier.getPatiente().getCsps() == null) {
-            throw new BusinessException(
-                    "La patiente n'est associée à aucun CSPS."
-            );
-        }
-
-        Long cspsId = dossier.getPatiente().getCsps().getId();
-
-        if (!principal.canAccessCsps(cspsId)) {
-            throw new ForbiddenAccessException(
-                    "Vous ne pouvez pas consulter le dossier d'une patiente d'un autre CSPS."
-            );
-        }
+        verifierAgentEtAcces(principal, dossier.getPatiente());
 
         List<ConsultationResponse> consultations =
                 consultationRepository
-                        .findByDossierIdOrderByDateConsultationDesc(dossier.getId())
+                        .findByDossierIdOrderByDateConsultationDesc(
+                                dossier.getId()
+                        )
                         .stream()
                         .map(this::convertirConsultation)
                         .toList();
@@ -235,7 +247,8 @@ public DossierSuiviResponse modifierDateReference(
         List<VaccinationResponse> vaccinations =
                 vaccinationRepository
                         .findByEcheanceDossierIdOrderByDateAdministrationDesc(
-                                dossier.getId())
+                                dossier.getId()
+                        )
                         .stream()
                         .filter(v -> v.getEcheance().getCategorie()
                                 == CategorieEcheance.VAT)
@@ -243,58 +256,75 @@ public DossierSuiviResponse modifierDateReference(
                         .toList();
 
         List<NourrissonRapportResponse> nourrissons =
-        nourrissonRepository.findByMereId(patienteId)
-                .stream()
-                .map(nourrisson -> {
+                nourrissonRepository.findByMereId(patienteId)
+                        .stream()
+                        .map(nourrisson -> {
 
-                    List<EcheanceSuiviResponse> calendrierPev =
-                            echeanceSuiviRepository
-                                    .findByNourrissonIdOrderByDateDebutAsc(
-                                            nourrisson.getId())
-                                    .stream()
-                                    .map(this::convertirEcheance)
-                                    .toList();
+                            List<EcheanceSuiviResponse> calendrierPev =
+                                    echeanceSuiviRepository
+                                            .findByNourrissonIdOrderByDateDebutAsc(
+                                                    nourrisson.getId()
+                                            )
+                                            .stream()
+                                            .map(this::convertirEcheance)
+                                            .toList();
 
-                    List<VaccinationResponse> vaccinationsPev =
-                            vaccinationRepository
-                                    .findByEcheanceNourrissonIdOrderByDateAdministrationDesc(
-                                            nourrisson.getId())
-                                    .stream()
-                                    .map(this::convertirVaccination)
-                                    .toList();
+                            List<VaccinationResponse> vaccinationsPev =
+                                    vaccinationRepository
+                                            .findByEcheanceNourrissonIdOrderByDateAdministrationDesc(
+                                                    nourrisson.getId()
+                                            )
+                                            .stream()
+                                            .map(this::convertirVaccination)
+                                            .toList();
 
-                    NourrissonResponse nourrissonResponse =
-                            new NourrissonResponse(
-                                    nourrisson.getId(),
-                                    nourrisson.getMere().getId(),
-                                    nourrisson.getNom(),
-                                    nourrisson.getSexe(),
-                                    nourrisson.getPoids(),
-                                    nourrisson.getDateNaissance(),
-                                    nourrisson.getCreatedAt()
+                            NourrissonResponse nourrissonResponse =
+                                    new NourrissonResponse(
+                                            nourrisson.getId(),
+                                            nourrisson.getMere().getId(),
+                                            nourrisson.getNom(),
+                                            nourrisson.getSexe(),
+                                            nourrisson.getPoids(),
+                                            nourrisson.getDateNaissance(),
+                                            nourrisson.getCreatedAt()
+                                    );
+
+                            return new NourrissonRapportResponse(
+                                    nourrissonResponse,
+                                    calendrierPev,
+                                    vaccinationsPev
                             );
+                        })
+                        .toList();
 
-                    return new NourrissonRapportResponse(
-                            nourrissonResponse,
-                            calendrierPev,
-                            vaccinationsPev
-                    );
-                })
-                .toList();
         return new RapportDossierSuiviResponse(
-        convertirEnResponse(dossier),
-        consultations,
-        echeances,
-        vaccinations,
-        nourrissons
-);
+                convertirEnResponse(dossier),
+                consultations,
+                echeances,
+                vaccinations,
+                nourrissons
+        );
     }
 
-    private void verifierAgentEtAcces(AuthenticatedUser principal) {
+    private void verifierAgentEtAcces(
+            AuthenticatedUser principal,
+            Patiente patiente) {
 
         if (principal == null || principal.role() != Role.AGENT_SANTE) {
             throw new ForbiddenAccessException(
-                    "Seul un agent de santé peut consulter ce rapport."
+                    "Seul un agent de santé peut effectuer cette opération."
+            );
+        }
+
+        if (patiente == null || patiente.getCsps() == null) {
+            throw new BusinessException(
+                    "La patiente n'est associée à aucun CSPS."
+            );
+        }
+
+        if (!principal.canAccessCsps(patiente.getCsps().getId())) {
+            throw new ForbiddenAccessException(
+                    "Vous ne pouvez pas accéder aux données d'une patiente d'un autre CSPS."
             );
         }
     }
@@ -359,7 +389,8 @@ public DossierSuiviResponse modifierDateReference(
 
         if (type == null || date == null) {
             throw new BusinessException(
-                    "Le type et la date de référence sont obligatoires");
+                    "Le type et la date de référence sont obligatoires"
+            );
         }
 
         if ((type == TypeDateReference.DERNIERES_REGLES
@@ -367,11 +398,13 @@ public DossierSuiviResponse modifierDateReference(
                 && date.isAfter(LocalDate.now())) {
 
             throw new BusinessException(
-                    "Cette date de référence ne peut pas être dans le futur");
+                    "Cette date de référence ne peut pas être dans le futur"
+            );
         }
     }
 
-    private DossierSuiviResponse convertirEnResponse(DossierSuivi dossier) {
+    private DossierSuiviResponse convertirEnResponse(
+            DossierSuivi dossier) {
 
         return new DossierSuiviResponse(
                 dossier.getId(),

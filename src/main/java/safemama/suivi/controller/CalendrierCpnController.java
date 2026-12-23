@@ -8,8 +8,10 @@ import lombok.RequiredArgsConstructor;
 
 import org.springframework.http.HttpStatus;
 import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.*;
 
+import safemama.security.config.AuthenticatedUser;
 import safemama.suivi.dto.AjouterCpnSupplementaireRequest;
 import safemama.suivi.dto.EcheanceSuiviResponse;
 import safemama.suivi.service.CalendrierCpnService;
@@ -25,9 +27,11 @@ public class CalendrierCpnController {
     @PostMapping("/generer")
     @ResponseStatus(HttpStatus.CREATED)
     public List<EcheanceSuiviResponse> generer(
-            @PathVariable Long dossierId) {
+            @PathVariable Long dossierId,
+            @AuthenticationPrincipal AuthenticatedUser principal) {
 
-        return calendrierCpnService.genererCalendrierParId(dossierId)
+        return calendrierCpnService
+                .genererCalendrierParId(dossierId, principal)
                 .stream()
                 .map(echeance -> new EcheanceSuiviResponse(
                         echeance.getId(),
@@ -47,12 +51,14 @@ public class CalendrierCpnController {
     @ResponseStatus(HttpStatus.CREATED)
     public EcheanceSuiviResponse ajouter(
             @PathVariable Long dossierId,
-            @Valid @RequestBody AjouterCpnSupplementaireRequest request) {
+            @Valid @RequestBody AjouterCpnSupplementaireRequest request,
+            @AuthenticationPrincipal AuthenticatedUser principal) {
 
         return calendrierCpnService.ajouterCpnSupplementaire(
                 dossierId,
                 request.code(),
-                request.datePrevue()
+                request.datePrevue(),
+                principal
         );
     }
 }

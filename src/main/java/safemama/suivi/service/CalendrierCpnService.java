@@ -9,6 +9,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import lombok.RequiredArgsConstructor;
+
 import safemama.Entity.Consultation;
 import safemama.Entity.DossierSuivi;
 import safemama.Entity.TypeConsultation;
@@ -16,7 +17,10 @@ import safemama.Entity.TypeDateReference;
 import safemama.Repository.ConsultationRepository;
 import safemama.Repository.DossierSuiviRepository;
 import safemama.common.exception.BusinessException;
+import safemama.common.exception.ForbiddenAccessException;
 import safemama.common.exception.ResourceNotFoundException;
+import safemama.security.config.AuthenticatedUser;
+import safemama.security.entity.Role;
 import safemama.suivi.dto.EcheanceSuiviResponse;
 import safemama.suivi.entity.CategorieEcheance;
 import safemama.suivi.entity.EcheanceSuivi;
@@ -39,21 +43,29 @@ public class CalendrierCpnService {
     );
 
     /**
-     * Génère automatiquement les quatre échéances CPN.
+     * Génère le calendrier CPN après vérification
+     * du rôle et du périmètre CSPS.
      */
-    
-@Transactional
-public List<EcheanceSuivi> genererCalendrierParId(Long dossierId) {
+    @Transactional
+    public List<EcheanceSuivi> genererCalendrierParId(
+            Long dossierId,
+            AuthenticatedUser principal) {
 
-    DossierSuivi dossier = dossierSuiviRepository.findById(dossierId)
-            .orElseThrow(() -> new ResourceNotFoundException(
-                    "Dossier de suivi introuvable."
-            ));
+        DossierSuivi dossier = dossierSuiviRepository.findById(dossierId)
+                .orElseThrow(() -> new ResourceNotFoundException(
+                        "Dossier de suivi introuvable."
+                ));
 
-    return genererCalendrier(dossier);
-}
+        verifierAccesCsps(principal, dossier);
 
-    
+        return genererCalendrier(dossier);
+    }
+
+    /**
+     * Génère automatiquement les quatre échéances CPN.
+     * Méthode interne utilisée après vérification des droits
+     * par le service appelant.
+     */
     public List<EcheanceSuivi> genererCalendrier(DossierSuivi dossier) {
 
         if (dossier == null || dossier.getId() == null) {
@@ -62,20 +74,24 @@ public List<EcheanceSuivi> genererCalendrierParId(Long dossierId) {
             );
         }
 
-        if (dossier.getTypeDateReference() == TypeDateReference.NAISSANCE_BEBE
+        if (dossier.getTypeDateReference()
+                == TypeDateReference.NAISSANCE_BEBE
                 || dossier.getDateDernieresRegles() == null) {
+
             throw new BusinessException(
                     "Une date des dernières règles est nécessaire pour générer les CPN."
             );
         }
 
         List<EcheanceSuivi> existantes =
-                echeanceSuiviRepository.findByDossierIdOrderByDateDebutAsc(
-                        dossier.getId()
-                );
+                echeanceSuiviRepository
+                        .findByDossierIdOrderByDateDebutAsc(
+                                dossier.getId()
+                        );
 
         if (existantes.stream()
                 .anyMatch(e -> e.getCategorie() == CategorieEcheance.CPN)) {
+
             throw new BusinessException(
                     "Le calendrier CPN existe déjà pour ce dossier."
             );
@@ -96,7 +112,8 @@ public List<EcheanceSuivi> genererCalendrierParId(Long dossierId) {
      * Les CPN5 à CPN8 ne sont jamais modifiées.
      */
     @Transactional
-    public List<EcheanceSuivi> recalculerCalendrier(DossierSuivi dossier) {
+    public List<EcheanceSuivi> recalculerCalendrier(
+            DossierSuivi dossier) {
 
         if (dossier == null || dossier.getId() == null) {
             throw new BusinessException(
@@ -111,16 +128,21 @@ public List<EcheanceSuivi> genererCalendrierParId(Long dossierId) {
         }
 
         List<Consultation> consultations =
-                consultationRepository.findByDossierIdOrderByDateConsultationDesc(
-                        dossier.getId()
-                );
+                consultationRepository
+                        .findByDossierIdOrderByDateConsultationDesc(
+                                dossier.getId()
+                        );
 
-        List<EcheanceSuivi> echeancesRecalculees = new ArrayList<>();
+        List<EcheanceSuivi> echeancesRecalculees =
+                new ArrayList<>();
 
         for (RegleCpn regle : REGLES_CPN) {
 
             EcheanceSuivi echeance = echeanceSuiviRepository
-                    .findByDossierIdAndCode(dossier.getId(), regle.code())
+                    .findByDossierIdAndCode(
+                            dossier.getId(),
+                            regle.code()
+                    )
                     .orElse(null);
 
             if (echeance == null) {
@@ -129,6 +151,7 @@ public List<EcheanceSuivi> genererCalendrierParId(Long dossierId) {
                 echeancesRecalculees.add(
                         echeanceSuiviRepository.save(echeance)
                 );
+
                 continue;
             }
 
@@ -149,7 +172,8 @@ public List<EcheanceSuivi> genererCalendrierParId(Long dossierId) {
 
             for (Consultation consultation : consultations) {
 
-                if (consultation.getTypeConsultation() != TypeConsultation.CPN) {
+                if (consultation.getTypeConsultation()
+                        != TypeConsultation.CPN) {
                     continue;
                 }
 
@@ -184,6 +208,7 @@ public List<EcheanceSuivi> genererCalendrierParId(Long dossierId) {
                 echeancesRecalculees.add(
                         echeanceSuiviRepository.save(echeance)
                 );
+
                 continue;
             }
 
@@ -217,7 +242,15 @@ public List<EcheanceSuivi> genererCalendrierParId(Long dossierId) {
     public EcheanceSuiviResponse ajouterCpnSupplementaire(
             Long dossierId,
             String code,
-            LocalDate datePrevue) {
+            LocalDate datePrevue,
+            AuthenticatedUser principal) {
+
+        DossierSuivi dossier = dossierSuiviRepository.findById(dossierId)
+                .orElseThrow(() -> new ResourceNotFoundException(
+                        "Dossier de suivi introuvable."
+                ));
+
+        verifierAccesCsps(principal, dossier);
 
         if (code == null || !code.matches("CPN[5-8]")) {
             throw new BusinessException(
@@ -230,11 +263,6 @@ public List<EcheanceSuivi> genererCalendrierParId(Long dossierId) {
                     "La date prévue de consultation est obligatoire."
             );
         }
-
-        DossierSuivi dossier = dossierSuiviRepository.findById(dossierId)
-                .orElseThrow(() -> new ResourceNotFoundException(
-                        "Dossier de suivi introuvable."
-                ));
 
         boolean existe = echeanceSuiviRepository
                 .findByDossierIdAndCode(dossierId, code)
@@ -269,6 +297,36 @@ public List<EcheanceSuivi> genererCalendrierParId(Long dossierId) {
                 enregistree.getStatut(),
                 enregistree.getDateRealisation()
         );
+    }
+
+    /**
+     * Vérifie le rôle et l'accès au CSPS du dossier.
+     */
+    private void verifierAccesCsps(
+            AuthenticatedUser principal,
+            DossierSuivi dossier) {
+
+        if (principal == null || principal.role() != Role.AGENT_SANTE) {
+            throw new ForbiddenAccessException(
+                    "Seul un agent de santé peut gérer le calendrier CPN."
+            );
+        }
+
+        if (dossier.getPatiente() == null
+                || dossier.getPatiente().getCsps() == null) {
+
+            throw new BusinessException(
+                    "La patiente de ce dossier n'est associée à aucun CSPS."
+            );
+        }
+
+        if (!principal.canAccessCsps(
+                dossier.getPatiente().getCsps().getId())) {
+
+            throw new ForbiddenAccessException(
+                    "Vous ne pouvez pas gérer le calendrier d'une patiente d'un autre CSPS."
+            );
+        }
     }
 
     /**

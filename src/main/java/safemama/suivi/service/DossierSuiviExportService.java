@@ -2,16 +2,18 @@ package safemama.suivi.service;
 
 import java.io.IOException;
 
+import lombok.RequiredArgsConstructor;
+
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-
-import lombok.RequiredArgsConstructor;
 
 import safemama.Entity.Patiente;
 import safemama.Repository.PatienteRepository;
 import safemama.common.exception.BusinessException;
+import safemama.common.exception.ForbiddenAccessException;
 import safemama.common.exception.ResourceNotFoundException;
 import safemama.security.config.AuthenticatedUser;
+import safemama.security.entity.Role;
 import safemama.suivi.dto.RapportDossierSuiviResponse;
 import safemama.suivi.export.ExcelDossierSuiviGenerator;
 import safemama.suivi.export.PdfDossierSuiviGenerator;
@@ -33,7 +35,7 @@ public class DossierSuiviExportService {
         RapportDossierSuiviResponse rapport =
                 dossierSuiviService.genererRapport(patienteId, principal);
 
-        Patiente patiente = recupererPatiente(patienteId);
+        Patiente patiente = recupererPatiente(patienteId, principal);
 
         try {
             return pdfGenerator.generer(patiente, rapport);
@@ -52,7 +54,7 @@ public class DossierSuiviExportService {
         RapportDossierSuiviResponse rapport =
                 dossierSuiviService.genererRapport(patienteId, principal);
 
-        Patiente patiente = recupererPatiente(patienteId);
+        Patiente patiente = recupererPatiente(patienteId, principal);
 
         try {
             return excelGenerator.generer(patiente, rapport);
@@ -63,9 +65,33 @@ public class DossierSuiviExportService {
         }
     }
 
-    private Patiente recupererPatiente(Long patienteId) {
-        return patienteRepository.findById(patienteId)
+    private Patiente recupererPatiente(
+            Long patienteId,
+            AuthenticatedUser principal) {
+
+        if (principal == null || principal.role() != Role.AGENT_SANTE) {
+            throw new ForbiddenAccessException(
+                    "Seul un agent de sante peut exporter un dossier de suivi."
+            );
+        }
+
+        Patiente patiente = patienteRepository.findById(patienteId)
                 .orElseThrow(() ->
                         new ResourceNotFoundException("Patiente introuvable"));
+
+        if (patiente.getCsps() == null
+                || patiente.getCsps().getId() == null) {
+            throw new BusinessException(
+                    "La patiente n'est associee a aucun CSPS."
+            );
+        }
+
+        if (!principal.canAccessCsps(patiente.getCsps().getId())) {
+            throw new ForbiddenAccessException(
+                    "Vous ne pouvez pas exporter les donnees d'une patiente d'un autre CSPS."
+            );
+        }
+
+        return patiente;
     }
 }

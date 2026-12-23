@@ -4,10 +4,9 @@ package safemama.patiente.controller;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 
-import org.springframework.security.access.prepost.PreAuthorize;
-
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
@@ -26,7 +25,7 @@ public class PatienteController {
 
     private final PatienteService patienteService;
 
-    @PreAuthorize("hasAnyRole('ADMIN', 'AGENT_SANTE')")
+    @PreAuthorize("hasRole('AGENT_SANTE')")
     @PostMapping
     public ResponseEntity<PatienteResponse> creerPatiente(
             @Valid @RequestBody CreatePatienteRequest request,
@@ -40,9 +39,5 @@ public class PatienteController {
         return ResponseEntity
                 .status(HttpStatus.CREATED)
                 .body(response);
-
-        
     }
-
-    
 }
