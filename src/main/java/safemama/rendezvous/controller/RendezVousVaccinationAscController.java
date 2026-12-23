@@ -70,7 +70,7 @@ public class RendezVousVaccinationAscController {
     }
 
     @PostMapping("/asc/transmettre")
-    public ResponseEntity> transmettre(
+    public ResponseEntity<Map<String, Object>> transmettre(
             @RequestParam Long cspsId,
             @AuthenticationPrincipal AuthenticatedUser currentUser) {
         verifierPerimetreCsps(currentUser, cspsId);
