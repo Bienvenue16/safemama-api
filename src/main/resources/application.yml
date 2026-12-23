@@ -28,3 +28,25 @@ safemama:
       lockout-duration-minutes: ${LOCKOUT_DURATION_MINUTES:15}
     cors:
       allowed-origins: ${CORS_ALLOWED_ORIGINS:http://localhost:4200,http://127.0.0.1:4200}
+
+chatbot:
+  mistral:
+    api-url: https://api.mistral.ai/v1/chat/completions
+    api-key: ${MISTRAL_API_KEY:}
+    model: mistral-small-latest
+    timeout-ms: 5000
+    temperature-patiente: 0.2
+    temperature-medecin: 0.5
+  rag:
+    max-sources: 3
+  validation:
+    patiente:
+      min-length: 3
+      max-length: 800
+    medecin:
+      min-length: 10
+      max-length: 2000
+  urgence:
+    numero: "112"
+  module4:
+    enabled: false
