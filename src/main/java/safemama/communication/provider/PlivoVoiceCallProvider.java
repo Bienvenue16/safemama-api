@@ -49,6 +49,7 @@ public class PlivoVoiceCallProvider implements VoiceCallProvider {
         return properties.plivo() == null || properties.plivo().enabled();
     }
 
+    @Override
     public void setPanneSimulee(boolean simulerPanne) {
         if (properties.isLiveMode()) {
             throw new BusinessException("La simulation de panne Plivo est interdite en mode production (live)");
@@ -56,6 +57,7 @@ public class PlivoVoiceCallProvider implements VoiceCallProvider {
         this.panneSimulee.set(simulerPanne);
     }
 
+    @Override
     public boolean isPanneSimulee() {
         return !properties.isLiveMode() && panneSimulee.get();
     }
@@ -76,7 +78,8 @@ public class PlivoVoiceCallProvider implements VoiceCallProvider {
         }
 
         var cfg = properties.plivo();
-        if (cfg == null || cfg.authId() == null || cfg.authId().isBlank()
+        if (cfg == null || cfg.baseUrl() == null || cfg.baseUrl().isBlank()
+                || cfg.authId() == null || cfg.authId().isBlank()
                 || cfg.authToken() == null || cfg.authToken().isBlank()
                 || cfg.fromNumber() == null || cfg.fromNumber().isBlank()
                 || cfg.answerUrl() == null || cfg.answerUrl().isBlank()) {
@@ -91,7 +94,10 @@ public class PlivoVoiceCallProvider implements VoiceCallProvider {
             String basicAuth = Base64.getEncoder().encodeToString(
                     (cfg.authId() + ":" + cfg.authToken()).getBytes(StandardCharsets.UTF_8)
             );
-            String endpoint = cfg.baseUrl() + "/Account/" + cfg.authId() + "/Call/";
+            String base = cfg.baseUrl().endsWith("/")
+                    ? cfg.baseUrl().substring(0, cfg.baseUrl().length() - 1)
+                    : cfg.baseUrl();
+            String endpoint = base + "/Account/" + cfg.authId() + "/Call/";
             String answerUrlAvecId = cfg.answerUrl() + (cfg.answerUrl().contains("?") ? "&" : "?") + "rappelId=" + rappelId;
 
             Map<String, Object> payload = Map.of(

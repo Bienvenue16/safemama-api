@@ -1,6 +1,5 @@
 package safemama.communication.provider;
 
-import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.util.Base64;
@@ -69,6 +68,7 @@ public class OrangeSmsProvider implements SmsProvider {
     /**
      * Active ou désactive une panne simulée (strictement réservé au mode mock en dev/test).
      */
+    @Override
     public void setPanneSimulee(boolean simulerPanne) {
         if (properties.isLiveMode()) {
             throw new BusinessException("La simulation de panne Orange SMS est interdite en mode production (live)");
@@ -76,6 +76,7 @@ public class OrangeSmsProvider implements SmsProvider {
         this.panneSimulee.set(simulerPanne);
     }
 
+    @Override
     public boolean isPanneSimulee() {
         return !properties.isLiveMode() && panneSimulee.get();
     }
@@ -101,7 +102,9 @@ public class OrangeSmsProvider implements SmsProvider {
 
     private ProviderSendResult envoyerViaApiOrange(String numeroDestinataire, String expediteur, String contenu) {
         var cfg = properties.orange();
-        if (cfg == null || cfg.clientId() == null || cfg.clientId().isBlank()
+        if (cfg == null || cfg.baseUrl() == null || cfg.baseUrl().isBlank()
+                || cfg.oauthTokenUrl() == null || cfg.oauthTokenUrl().isBlank()
+                || cfg.clientId() == null || cfg.clientId().isBlank()
                 || cfg.clientSecret() == null || cfg.clientSecret().isBlank()
                 || cfg.senderAddress() == null || cfg.senderAddress().isBlank()) {
             throw new ProviderCommunicationException(
@@ -113,8 +116,10 @@ public class OrangeSmsProvider implements SmsProvider {
 
         try {
             String accessToken = obtenirJetonOAuth2(cfg);
-            String encodedSender = URLEncoder.encode(cfg.senderAddress(), StandardCharsets.UTF_8);
-            String endpoint = cfg.baseUrl() + "/smsmessaging/v1/outbound/" + encodedSender + "/requests";
+            String base = cfg.baseUrl().endsWith("/")
+                    ? cfg.baseUrl().substring(0, cfg.baseUrl().length() - 1)
+                    : cfg.baseUrl();
+            String uriTemplate = base + "/smsmessaging/v1/outbound/{senderAddress}/requests";
 
             Map<String, Object> body = Map.of(
                     "outboundSMSMessageRequest", Map.of(
@@ -125,8 +130,9 @@ public class OrangeSmsProvider implements SmsProvider {
                     )
             );
 
+            // Gabarit URI Spring : encode proprement {senderAddress} une seule fois (sans double-encodage %25)
             JsonNode response = restClient.post()
-                    .uri(endpoint)
+                    .uri(uriTemplate, cfg.senderAddress())
                     .header(HttpHeaders.AUTHORIZATION, "Bearer " + accessToken)
                     .contentType(MediaType.APPLICATION_JSON)
                     .body(body)
@@ -180,7 +186,11 @@ public class OrangeSmsProvider implements SmsProvider {
         if (response != null) {
             JsonNode resourceUrl = response.path("outboundSMSMessageRequest").path("resourceURL");
             if (!resourceUrl.isMissingNode() && !resourceUrl.asString().isBlank()) {
-                return resourceUrl.asString();
+                String raw = resourceUrl.asString().trim();
+                // Extrait l'identifiant final après "/requests/" si l'URL dépasse la colonne VARCHAR(120)
+                int idx = raw.lastIndexOf("/requests/");
+                String compact = (idx >= 0 && idx + 10 < raw.length()) ? raw.substring(idx + 10) : raw;
+                return compact.length() <= 120 ? compact : compact.substring(0, 120);
             }
         }
         return "ORANGE-" + UUID.randomUUID().toString().substring(0, 8);

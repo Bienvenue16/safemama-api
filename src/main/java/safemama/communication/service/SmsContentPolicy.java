@@ -51,6 +51,15 @@ public class SmsContentPolicy {
             Pattern.compile("\\bhypertension\\b"),
             Pattern.compile("\\binfection(s)?\\b"),
             Pattern.compile("\\bdiabete\\b"),
+            Pattern.compile("\\bfievre(s)?\\b"),
+            Pattern.compile("\\bconvulsion(s)?\\b"),
+            Pattern.compile("\\boedeme(s)?\\b"),
+            Pattern.compile("\\bperte(s)?\\s+des\\s+eaux\\b"),
+            Pattern.compile("\\brupture\\s+des\\s+membranes\\b"),
+            Pattern.compile("\\bgrossesse\\s+a\\s+risque\\b"),
+            Pattern.compile("\\bhepatite\\b"),
+            Pattern.compile("\\bsyphilis\\b"),
+            Pattern.compile("\\btuberculose\\b"),
             Pattern.compile("\\bpositif\\s+au\\s+test\\b"),
             Pattern.compile("\\bresultat(s)?\\s+d'analyse\\b")
     );
@@ -127,6 +136,8 @@ public class SmsContentPolicy {
      * sans donnée médicale et toujours <= 160 caractères.
      */
     public String construireSmsRendezVous(String dateJour, String heure, String nomCsps, String documentsAApporter) {
+        verifierConfidentialite(dateJour);
+        verifierConfidentialite(heure);
         verifierConfidentialite(nomCsps);
         verifierConfidentialite(documentsAApporter);
 
@@ -158,6 +169,8 @@ public class SmsContentPolicy {
      * Construit le script vocal court (<= 30 secondes) pour la confirmation patiente (PAT-04).
      */
     public String construireScriptAppelPatiente(String dateJour, String heure, String nomCsps, String documentsAApporter) {
+        verifierConfidentialite(dateJour);
+        verifierConfidentialite(heure);
         verifierConfidentialite(nomCsps);
         verifierConfidentialite(documentsAApporter);
 
@@ -176,6 +189,8 @@ public class SmsContentPolicy {
      * Construit le script vocal d'information pour l'accompagnant (ACC-01), sans donnée médicale (PAT-09).
      */
     public String construireScriptAppelAccompagnant(String dateJour, String heure, String nomCsps, String documentsAApporter) {
+        verifierConfidentialite(dateJour);
+        verifierConfidentialite(heure);
         verifierConfidentialite(nomCsps);
         verifierConfidentialite(documentsAApporter);
 

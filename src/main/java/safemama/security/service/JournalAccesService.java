@@ -38,14 +38,21 @@ public class JournalAccesService {
     ) {
         JournalAcces entree = JournalAcces.builder()
                 .utilisateur(utilisateur)
-                .identifiantTente(identifiantTente)
+                .identifiantTente(tronquer(identifiantTente, 150))
                 .typeEvenement(typeEvenement)
                 .succes(succes)
-                .adresseIp(adresseIp)
-                .details(details)
+                .adresseIp(tronquer(adresseIp, 45))
+                .details(tronquer(details, 500))
                 .build();
 
         journalAccesRepository.save(entree);
+    }
+
+    private String tronquer(String valeur, int max) {
+        if (valeur == null || valeur.length() <= max) {
+            return valeur;
+        }
+        return valeur.substring(0, max);
     }
 
     /**

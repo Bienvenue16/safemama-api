@@ -1,5 +1,6 @@
 package safemama.communication.mapper;
 
+import org.hibernate.Hibernate;
 import org.springframework.stereotype.Component;
 
 import safemama.communication.dto.RappelResponse;
@@ -20,17 +21,18 @@ public class RappelMapper {
         if (rappel == null) {
             return null;
         }
+        Rappel concrete = (Rappel) Hibernate.unproxy(rappel);
 
-        Long parentId = rappel.getRappelParent() != null ? rappel.getRappelParent().getId() : null;
+        Long parentId = concrete.getRappelParent() != null ? concrete.getRappelParent().getId() : null;
 
         String expediteur = null;
         String contenuSms = null;
-        if (rappel instanceof MessageSms sms) {
+        if (concrete instanceof MessageSms sms) {
             expediteur = sms.getExpediteur();
             contenuSms = sms.getContenu();
         }
 
-        if (rappel instanceof AppelVocal appel) {
+        if (concrete instanceof AppelVocal appel) {
             return new RappelResponse(
                     appel.getId(),
                     appel.getTypeRappel(),
@@ -65,25 +67,25 @@ public class RappelMapper {
         }
 
         return new RappelResponse(
-                rappel.getId(),
-                rappel.getTypeRappel(),
-                rappel.getRendezVousId(),
-                rappel.getPatienteId(),
-                rappel.getCspsId(),
+                concrete.getId(),
+                concrete.getTypeRappel(),
+                concrete.getRendezVousId(),
+                concrete.getPatienteId(),
+                concrete.getCspsId(),
                 parentId,
-                rappel.getTypeDestinataire(),
-                rappel.getDestinataireNom(),
-                rappel.getDestinataireTelephone(),
-                rappel.getDateProgrammation(),
-                rappel.getDateDeclenchement(),
-                rappel.getStatutExecution(),
-                rappel.getFournisseurUtilise(),
-                rappel.isBasculementSecours(),
-                rappel.getReferenceExterne(),
-                rappel.getNombreTentatives(),
-                rappel.getMaxTentatives(),
-                rappel.getProchaineTentative(),
-                rappel.getDerniereErreur(),
+                concrete.getTypeDestinataire(),
+                concrete.getDestinataireNom(),
+                concrete.getDestinataireTelephone(),
+                concrete.getDateProgrammation(),
+                concrete.getDateDeclenchement(),
+                concrete.getStatutExecution(),
+                concrete.getFournisseurUtilise(),
+                concrete.isBasculementSecours(),
+                concrete.getReferenceExterne(),
+                concrete.getNombreTentatives(),
+                concrete.getMaxTentatives(),
+                concrete.getProchaineTentative(),
+                concrete.getDerniereErreur(),
                 expediteur,
                 contenuSms,
                 null,
@@ -93,7 +95,7 @@ public class RappelMapper {
                 null,
                 null,
                 false,
-                rappel.getCreatedAt()
+                concrete.getCreatedAt()
         );
     }
 

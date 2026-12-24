@@ -436,6 +436,7 @@ class Module4CommunicationIntegrationTest {
         assertThat(appelAccompagnant.getDestinataireTelephone()).isEqualTo("+22670445599");
         assertThat(appelAccompagnant.getMotifAppel()).isEqualTo(MotifAppel.RELANCE_ACCOMPAGNANT);
         assertThat(appelAccompagnant.getStatutExecution()).isEqualTo(StatutExecutionRappel.PROGRAMME);
+        assertThat(appelAccompagnant.getScriptVocal()).contains("CSPS Kalgondin M4");
 
         // Exécution immédiate de l'appel accompagnant à 11h10
         mockMvc.perform(post("/api/v1/communications/executer-file")
@@ -553,6 +554,130 @@ class Module4CommunicationIntegrationTest {
                         .header("Authorization", "Bearer " + agent1Token))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.rappelsAnnules").value(2));
+    }
+
+    @Test
+    @DisplayName("7. Durcissement audit : cloisonnement /executer-file par CSPS, ADM-06 ENF-21 strict, idempotence DTMF et filtres GET")
+    void auditDurcissement_cloisonnementExecuterFileCompteursEnf21EtIdempotenceDtmf() throws Exception {
+        String adminToken = login(ADMIN_PHONE, STRONG_PWD);
+        String agent1Token = login(AGENT_CSPS1_PHONE, STRONG_PWD);
+        String agent2Token = login(AGENT_CSPS2_PHONE, STRONG_PWD);
+
+        // Agent 1 crée un rappel sur CSPS 1
+        MvcResult progRes = mockMvc.perform(post("/api/v1/communications/chaines-rappel")
+                        .header("Authorization", "Bearer " + agent1Token)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(jsonMapper.writeValueAsString(Map.of(
+                                "rendezVousId", 701L,
+                                "cspsId", csps1.getId(),
+                                "nomCsps", "CSPS Kalgondin",
+                                "dateRendezVous", "30/12/2026",
+                                "heureRendezVous", "09h00",
+                                "patienteTelephone", "70778899"
+                        ))))
+                .andExpect(status().isCreated())
+                .andReturn();
+        Long appelId = jsonMapper.readTree(progRes.getResponse().getContentAsString())
+                .path("appelPatiente").path("id").asLong();
+
+        // Retour DTMF refusé tant que l'appel n'a jamais été déclenché (nombreTentatives == 0)
+        mockMvc.perform(post("/api/v1/communications/rappels/" + appelId + "/retour-appel")
+                        .header("Authorization", "Bearer " + agent1Token)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(jsonMapper.writeValueAsString(Map.of("toucheDtmf", "1"))))
+                .andExpect(status().isBadRequest());
+
+        // Agent 2 (CSPS 2) déclenche /executer-file -> 0 traité car le rappel appartient au CSPS 1 !
+        mockMvc.perform(post("/api/v1/communications/executer-file")
+                        .header("Authorization", "Bearer " + agent2Token))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.traites").value(0))
+                .andExpect(jsonPath("$.envoyes").value(0));
+
+        // Double panne SMS -> ADM-06 ne doit PAS compter l'échec dans envoisBbgSms (ENF-21)
+        orangeSmsProvider.setPanneSimulee(true);
+        bbgSmsProvider.setPanneSimulee(true);
+        mockMvc.perform(post("/api/v1/communications/executer-file")
+                        .header("Authorization", "Bearer " + agent1Token))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.echoues").value(1));
+
+        mockMvc.perform(get("/api/v1/admin/communications/suivi")
+                        .header("Authorization", "Bearer " + adminToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.echecs").value(1))
+                .andExpect(jsonPath("$.envoyes").value(0))
+                .andExpect(jsonPath("$.envoisBbgSms").value(0))
+                .andExpect(jsonPath("$.basculementsSecours").value(0));
+
+        // Rétablissement et exécution SMS puis Appel
+        orangeSmsProvider.setPanneSimulee(false);
+        bbgSmsProvider.setPanneSimulee(false);
+        testClock.setInstant(Instant.parse("2026-12-28T10:35:00Z"));
+        mockMvc.perform(post("/api/v1/communications/executer-file")
+                        .header("Authorization", "Bearer " + agent1Token))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.envoyes").value(2)); // SMS puis appel dans le même lot !
+
+        // Double envoi webhook DTMF "1" -> idempotent : callback Module 3 appelé 1 seule fois
+        mockMvc.perform(post("/api/v1/communications/rappels/" + appelId + "/retour-appel")
+                        .header("Authorization", "Bearer " + agent1Token)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(jsonMapper.writeValueAsString(Map.of("toucheDtmf", "1"))))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.resultatAppel").value("CONFIRME"));
+
+        mockMvc.perform(post("/api/v1/communications/rappels/" + appelId + "/retour-appel")
+                        .header("Authorization", "Bearer " + agent1Token)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(jsonMapper.writeValueAsString(Map.of("toucheDtmf", "1"))))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.resultatAppel").value("CONFIRME"));
+
+        assertThat(recordingCallback.confirmedRdvIds).containsExactly(701L);
+
+        // Tentative contradictoire CONFIRME -> REFUSE refusée (400)
+        mockMvc.perform(post("/api/v1/communications/rappels/" + appelId + "/retour-appel")
+                        .header("Authorization", "Bearer " + agent1Token)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(jsonMapper.writeValueAsString(Map.of("toucheDtmf", "2"))))
+                .andExpect(status().isBadRequest());
+
+        // GET /api/v1/communications/rappels paginé (vérifie RappelSpecifications avec paramètres null et non-null)
+        mockMvc.perform(get("/api/v1/communications/rappels")
+                        .header("Authorization", "Bearer " + agent1Token))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.content.length()").value(2));
+
+        // Agent 2 ne voit aucun rappel du CSPS 1
+        mockMvc.perform(get("/api/v1/communications/rappels")
+                        .header("Authorization", "Bearer " + agent2Token))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.content.length()").value(0));
+
+        // Paramètre de requête / chemin invalide -> 400 INVALID_PARAMETER (jamais 500)
+        mockMvc.perform(get("/api/v1/communications/rappels?statut=INVALIDE")
+                        .header("Authorization", "Bearer " + agent1Token))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("INVALID_PARAMETER"));
+
+        mockMvc.perform(get("/api/v1/communications/rappels/pas-un-id")
+                        .header("Authorization", "Bearer " + agent1Token))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("INVALID_PARAMETER"));
+
+        // Corps retour-appel vide {} -> 400 (ne doit pas marquer NON_REPONDU silencieusement)
+        mockMvc.perform(post("/api/v1/communications/rappels/" + appelId + "/retour-appel")
+                        .header("Authorization", "Bearer " + agent1Token)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{}"))
+                .andExpect(status().isBadRequest());
+
+        // Documentation OpenAPI 3 / Swagger bien générée avec les endpoints du Module 4
+        mockMvc.perform(get("/v3/api-docs"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.paths['/api/v1/communications/chaines-rappel']").exists())
+                .andExpect(jsonPath("$.paths['/api/v1/admin/communications/suivi']").exists());
     }
 
     private Csps findOrCreateCsps(String nom, String localite) {

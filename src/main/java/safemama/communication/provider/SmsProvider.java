@@ -21,6 +21,16 @@ public interface SmsProvider {
     /** Indique si le fournisseur est activé dans la configuration courante. */
     boolean isActif();
 
+    /** Indique si une panne est simulée sur ce fournisseur (uniquement en mode dev/test). */
+    default boolean isPanneSimulee() {
+        return false;
+    }
+
+    /** Active ou désactive une panne simulée (réservé au mode mock). */
+    default void setPanneSimulee(boolean simulerPanne) {
+        throw new UnsupportedOperationException("Simulation de panne non supportée par " + getFournisseur());
+    }
+
     /**
      * Transmet un SMS déjà validé (<= 160 caractères GSM-7) au fournisseur.
      * Lève ProviderCommunicationException en cas de panne ou de refus.

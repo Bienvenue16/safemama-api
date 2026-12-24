@@ -103,10 +103,12 @@ public class CommunicationController {
     @PreAuthorize("hasAnyRole('ADMIN', 'AGENT_SANTE')")
     @Operation(
             summary = "Déclencher immédiatement un cycle du planificateur",
-            description = "Traite les rappels arrivés à échéance dans les plages horaires autorisées (utile en démo ou urgence)."
+            description = "Traite les rappels éligibles dans les plages horaires autorisées (cloisonné au CSPS de l'agent, global pour l'admin)."
     )
-    public ResponseEntity<ExecutionLotResponse> executerFile() {
-        return ResponseEntity.ok(orchestratorService.executerRappelsEligibles());
+    public ResponseEntity<ExecutionLotResponse> executerFile(
+            @AuthenticationPrincipal AuthenticatedUser currentUser
+    ) {
+        return ResponseEntity.ok(orchestratorService.executerRappelsEligibles(currentUser));
     }
 
     @PostMapping("/rappels/{id}/relancer")
@@ -152,13 +154,11 @@ public class CommunicationController {
     )
     public ResponseEntity<RappelResponse> declencherAlerteCritique(
             @Valid @RequestBody AlerteCritiqueAppelRequest request,
-            @AuthenticationPrincipal AuthenticatedUser currentUser
+            @AuthenticationPrincipal AuthenticatedUser currentUser,
+            HttpServletRequest httpRequest
     ) {
-        if (request.cspsId() != null && !currentUser.canAccessCsps(request.cspsId())) {
-            throw new ForbiddenAccessException("Accès refusé aux alertes d'un autre CSPS");
-        }
         return ResponseEntity.status(HttpStatus.CREATED)
-                .body(orchestratorService.declencherAppelAlerteCritique(request));
+                .body(orchestratorService.declencherAppelAlerteCritique(request, currentUser, httpRequest.getRemoteAddr()));
     }
 
     @PostMapping("/webhooks/plivo/dtmf")

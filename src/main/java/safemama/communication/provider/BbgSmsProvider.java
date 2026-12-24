@@ -56,6 +56,7 @@ public class BbgSmsProvider implements SmsProvider {
         return properties.bbg() == null || properties.bbg().enabled();
     }
 
+    @Override
     public void setPanneSimulee(boolean simulerPanne) {
         if (properties.isLiveMode()) {
             throw new BusinessException("La simulation de panne BBG SMS est interdite en mode production (live)");
@@ -63,6 +64,7 @@ public class BbgSmsProvider implements SmsProvider {
         this.panneSimulee.set(simulerPanne);
     }
 
+    @Override
     public boolean isPanneSimulee() {
         return !properties.isLiveMode() && panneSimulee.get();
     }
@@ -100,8 +102,11 @@ public class BbgSmsProvider implements SmsProvider {
                     "message", contenu
             );
 
+            String base = cfg.baseUrl().endsWith("/")
+                    ? cfg.baseUrl().substring(0, cfg.baseUrl().length() - 1)
+                    : cfg.baseUrl();
             JsonNode response = restClient.post()
-                    .uri(cfg.baseUrl() + "/messages")
+                    .uri(base + "/messages")
                     .header(HttpHeaders.AUTHORIZATION, "Bearer " + cfg.apiKey())
                     .contentType(MediaType.APPLICATION_JSON)
                     .body(payload)

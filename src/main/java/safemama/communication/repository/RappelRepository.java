@@ -5,97 +5,72 @@ import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 
-import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.JpaSpecificationExecutor;
+import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
-import safemama.communication.entity.FournisseurCommunication;
+import jakarta.persistence.LockModeType;
 import safemama.communication.entity.Rappel;
 import safemama.communication.entity.StatutExecutionRappel;
 
 /**
  * Accès aux données de la file des rappels (MessageSms et AppelVocal).
+ *
+ * Étend JpaSpecificationExecutor<Rappel> afin de construire dynamiquement les filtres optionnels
+ * (cspsId, statut, rendezVousId, période debut/fin) sans jamais envoyer de paramètre NULL non typé
+ * à PostgreSQL (évite l'erreur PostgreSQL "could not determine data type of parameter").
  */
-public interface RappelRepository extends JpaRepository<Rappel, Long> {
+public interface RappelRepository extends JpaRepository<Rappel, Long>, JpaSpecificationExecutor<Rappel> {
 
     /**
-     * Sélectionne les rappels prêts à être traités par le planificateur (@Scheduled) :
-     * - statut PROGRAMME ou ECHEC (avec tentatives restantes),
-     * - date de prochaine tentative arrivée à échéance.
+     * Sélectionne les identifiants des rappels prêts à être traités globalement (@Scheduled / ADMIN).
      * L'ordre par date de programmation garantit le traitement des SMS avant les appels liés.
      */
     @Query("""
-            SELECT r FROM Rappel r
-            LEFT JOIN FETCH r.rappelParent
+            SELECT r.id FROM Rappel r
             WHERE r.statutExecution IN :statuts
               AND r.nombreTentatives < r.maxTentatives
               AND (r.prochaineTentative IS NULL OR r.prochaineTentative <= :maintenant)
             ORDER BY r.dateProgrammation ASC, r.id ASC
             """)
-    List<Rappel> findRappelsEligibles(
+    List<Long> findEligibleIds(
             @Param("statuts") Collection<StatutExecutionRappel> statuts,
             @Param("maintenant") Instant maintenant,
             Pageable pageable
     );
 
-    Optional<Rappel> findByReferenceExterne(String referenceExterne);
-
-    List<Rappel> findByRendezVousIdOrderByDateProgrammationAsc(Long rendezVousId);
-
+    /**
+     * Variante cloisonnée à un CSPS précis (anti-IDOR lorsqu'un AGENT_SANTE déclenche la file).
+     */
     @Query("""
-            SELECT r FROM Rappel r
-            WHERE (:cspsId IS NULL OR r.cspsId = :cspsId)
-              AND (:statut IS NULL OR r.statutExecution = :statut)
-              AND (:rendezVousId IS NULL OR r.rendezVousId = :rendezVousId)
-            ORDER BY r.dateProgrammation DESC, r.id DESC
+            SELECT r.id FROM Rappel r
+            WHERE r.cspsId = :cspsId
+              AND r.statutExecution IN :statuts
+              AND r.nombreTentatives < r.maxTentatives
+              AND (r.prochaineTentative IS NULL OR r.prochaineTentative <= :maintenant)
+            ORDER BY r.dateProgrammation ASC, r.id ASC
             """)
-    Page<Rappel> rechercher(
+    List<Long> findEligibleIdsForCsps(
             @Param("cspsId") Long cspsId,
-            @Param("statut") StatutExecutionRappel statut,
-            @Param("rendezVousId") Long rendezVousId,
+            @Param("statuts") Collection<StatutExecutionRappel> statuts,
+            @Param("maintenant") Instant maintenant,
             Pageable pageable
     );
 
-    @Query("""
-            SELECT COUNT(r) FROM Rappel r
-            WHERE r.statutExecution = :statut
-              AND (:cspsId IS NULL OR r.cspsId = :cspsId)
-              AND (:debut IS NULL OR r.createdAt >= :debut)
-              AND (:fin IS NULL OR r.createdAt <= :fin)
-            """)
-    long countByStatutAndPeriode(
-            @Param("statut") StatutExecutionRappel statut,
-            @Param("cspsId") Long cspsId,
-            @Param("debut") Instant debut,
-            @Param("fin") Instant fin
-    );
+    /**
+     * Verrou pessimiste sur une ligne unique (sans LEFT JOIN -> 100 % compatible PostgreSQL FOR UPDATE et H2).
+     * Empêche un double envoi simultané entre le planificateur @Scheduled et un appel REST concurrent.
+     */
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("SELECT r FROM Rappel r WHERE r.id = :id")
+    Optional<Rappel> findByIdForUpdate(@Param("id") Long id);
 
-    @Query("""
-            SELECT COUNT(r) FROM Rappel r
-            WHERE r.basculementSecours = true
-              AND (:cspsId IS NULL OR r.cspsId = :cspsId)
-              AND (:debut IS NULL OR r.createdAt >= :debut)
-              AND (:fin IS NULL OR r.createdAt <= :fin)
-            """)
-    long countBasculementsSecours(
-            @Param("cspsId") Long cspsId,
-            @Param("debut") Instant debut,
-            @Param("fin") Instant fin
-    );
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("SELECT r FROM Rappel r WHERE r.referenceExterne = :referenceExterne")
+    Optional<Rappel> findByReferenceExterneForUpdate(@Param("referenceExterne") String referenceExterne);
 
-    @Query("""
-            SELECT COUNT(r) FROM Rappel r
-            WHERE r.fournisseurUtilise = :fournisseur
-              AND (:cspsId IS NULL OR r.cspsId = :cspsId)
-              AND (:debut IS NULL OR r.createdAt >= :debut)
-              AND (:fin IS NULL OR r.createdAt <= :fin)
-            """)
-    long countByFournisseur(
-            @Param("fournisseur") FournisseurCommunication fournisseur,
-            @Param("cspsId") Long cspsId,
-            @Param("debut") Instant debut,
-            @Param("fin") Instant fin
-    );
+    List<Rappel> findByRendezVousIdOrderByDateProgrammationAsc(Long rendezVousId);
 }

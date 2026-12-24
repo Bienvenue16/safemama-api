@@ -6,6 +6,7 @@ import java.util.Map;
 import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -17,11 +18,13 @@ import org.springframework.web.bind.annotation.RestController;
 
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
+import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import safemama.communication.dto.SimulerPanneFournisseurRequest;
 import safemama.communication.dto.SuiviCommunicationsAdminResponse;
 import safemama.communication.service.CommunicationAdminService;
+import safemama.security.config.AuthenticatedUser;
 
 /**
  * Endpoints d'administration du suivi des envois SMS/Appels et de la santé des passerelles (ADM-06 / ENF-19).
@@ -51,9 +54,11 @@ public class AdminCommunicationController {
     @PatchMapping("/incidents/{id}/resoudre")
     @Operation(summary = "Marquer un incident fournisseur comme résolu")
     public ResponseEntity<SuiviCommunicationsAdminResponse.IncidentFournisseurResponse> resoudreIncident(
-            @PathVariable Long id
+            @PathVariable Long id,
+            @AuthenticationPrincipal AuthenticatedUser admin,
+            HttpServletRequest httpRequest
     ) {
-        return ResponseEntity.ok(communicationAdminService.resoudreIncident(id));
+        return ResponseEntity.ok(communicationAdminService.resoudreIncident(id, admin, httpRequest.getRemoteAddr()));
     }
 
     @PostMapping("/simulation-panne")

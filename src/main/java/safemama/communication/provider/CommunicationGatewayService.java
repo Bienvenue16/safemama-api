@@ -1,8 +1,10 @@
 package safemama.communication.provider;
 
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
+import java.util.stream.Collectors;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -14,13 +16,10 @@ import safemama.communication.exception.ProviderCommunicationException;
 import safemama.communication.repository.IncidentFournisseurRepository;
 
 /**
- * Routeur de passerelles télécom avec basculement automatique (failover) :
- * - Pour les SMS : tente d'abord le fournisseur principal (Orange SMS), puis bascule
- *   automatiquement vers le fournisseur de secours (BBG SMS) en enregistrant l'incident (ADM-06 / ENF-19).
- * - Pour les appels vocaux : délègue à l'implémentation active de VoiceCallProvider (Plivo).
- *
- * Grâce aux interfaces SmsProvider et VoiceCallProvider (ENF-35), remplacer ou ajouter un fournisseur
- * ne demande aucune refonte de ce routeur ni de l'orchestrateur métier.
+ * Routeur de passerelles télécom avec basculement automatique (failover) sur N fournisseurs :
+ * - Pour les SMS : tente les fournisseurs actifs par ordre de priorité (ex. Orange SMS puis BBG SMS,
+ *   extensible à tout autre SmsProvider sans modification — ENF-35) et enregistre tout incident (ADM-06 / ENF-19).
+ * - Pour les appels vocaux : délègue au VoiceCallProvider actif (Plivo).
  */
 @Service
 public class CommunicationGatewayService {
@@ -44,7 +43,7 @@ public class CommunicationGatewayService {
     }
 
     /**
-     * Envoie un SMS en essayant les fournisseurs par ordre de priorité (Orange SMS -> BBG SMS).
+     * Envoie un SMS en essayant tous les fournisseurs actifs par ordre de priorité (Orange -> BBG -> ...).
      * Trace tout incident principal dans incidents_fournisseurs pour visibilité admin (ADM-06).
      */
     public ProviderSendResult envoyerSmsAvecSecours(Long rappelId, String numeroDestinataire, String expediteur, String contenu) {
@@ -57,59 +56,49 @@ public class CommunicationGatewayService {
             );
         }
 
-        ProviderCommunicationException erreurPrincipal = null;
+        List<ProviderCommunicationException> erreurs = new ArrayList<>();
         for (SmsProvider provider : actifs) {
             try {
                 ProviderSendResult result = provider.envoyerSms(numeroDestinataire, expediteur, contenu);
-                boolean bascule = erreurPrincipal != null || provider.isSecours();
+                boolean bascule = !erreurs.isEmpty() || provider.isSecours();
 
-                if (erreurPrincipal != null) {
-                    // Le fournisseur principal a échoué mais le secours (BBG SMS) a réussi
+                if (!erreurs.isEmpty()) {
+                    ProviderCommunicationException premiereErreur = erreurs.getFirst();
                     enregistrerIncident(
-                            erreurPrincipal.getFournisseur(),
+                            premiereErreur.getFournisseur(),
                             provider.getFournisseur(),
                             rappelId,
                             true,
-                            erreurPrincipal.getMessage()
+                            premiereErreur.getMessage()
                     );
                     log.warn("Basculement SMS réussi : {} -> {} pour le rappel {}",
-                            erreurPrincipal.getFournisseur(), provider.getFournisseur(), rappelId);
+                            premiereErreur.getFournisseur(), provider.getFournisseur(), rappelId);
                 }
                 return new ProviderSendResult(result.fournisseur(), result.referenceExterne(), bascule);
             } catch (ProviderCommunicationException ex) {
                 log.warn("Échec du fournisseur SMS {} pour le rappel {} : {}",
                         provider.getFournisseur(), rappelId, ex.getMessage());
-                if (erreurPrincipal == null) {
-                    erreurPrincipal = ex;
-                } else {
-                    // Échec également sur le fournisseur de secours -> incident non compensé
-                    enregistrerIncident(
-                            erreurPrincipal.getFournisseur(),
-                            provider.getFournisseur(),
-                            rappelId,
-                            false,
-                            erreurPrincipal.getMessage() + " | Secours échoué : " + ex.getMessage()
-                    );
-                    throw new ProviderCommunicationException(
-                            provider.getFournisseur(),
-                            "Échec sur tous les fournisseurs SMS (" + erreurPrincipal.getFournisseur()
-                                    + " et secours " + provider.getFournisseur() + ") : " + ex.getMessage(),
-                            erreurPrincipal.isRetryable() || ex.isRetryable(),
-                            ex
-                    );
-                }
+                erreurs.add(ex);
             }
         }
 
-        // Un seul fournisseur configuré et en panne
-        enregistrerIncident(
-                erreurPrincipal.getFournisseur(),
-                null,
-                rappelId,
-                false,
-                erreurPrincipal.getMessage()
+        // Tous les fournisseurs SMS actifs ont échoué
+        ProviderCommunicationException premiere = erreurs.getFirst();
+        ProviderCommunicationException derniere = erreurs.getLast();
+        FournisseurCommunication secours = (erreurs.size() > 1) ? derniere.getFournisseur() : null;
+        boolean retryable = erreurs.stream().anyMatch(ProviderCommunicationException::isRetryable);
+        String detailErreurs = erreurs.stream()
+                .map(e -> e.getFournisseur() + ": " + e.getMessage())
+                .collect(Collectors.joining(" | "));
+
+        enregistrerIncident(premiere.getFournisseur(), secours, rappelId, false, detailErreurs);
+
+        throw new ProviderCommunicationException(
+                derniere.getFournisseur(),
+                "Échec sur tous les fournisseurs SMS (" + detailErreurs + ")",
+                retryable,
+                derniere
         );
-        throw erreurPrincipal;
     }
 
     /**
