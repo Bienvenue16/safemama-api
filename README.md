@@ -23,9 +23,10 @@ Chaque module métier possède son propre package sous `safemama/` avec les couc
 
 ```text
 src/main/java/safemama/
-├── common/       # Socle transversal : ApiErrorResponse, ApiException, GlobalExceptionHandler, Swagger, PhoneNumberUtils (+226)
-├── security/     # Entité commune Utilisateur, Role, JournalAcces, JWT, Argon2id, RBAC, /api/v1/auth/*
-└── admin/        # Administration : CSPS, Comptes, Règles calendrier versionnées, Statistiques, Journal d'accès
+├── common/        # Socle transversal : ApiErrorResponse, ApiException, GlobalExceptionHandler, Swagger, PhoneNumberUtils (+226)
+├── security/      # Entité commune Utilisateur, Role, JournalAcces, JWT, Argon2id, RBAC, /api/v1/auth/*
+├── admin/         # Administration : CSPS, Comptes, Règles calendrier versionnées, Statistiques, Journal d'accès
+└── communication/ # Module 4 : Rappel (abstraite), MessageSms, AppelVocal, @Scheduled, Orange SMS / BBG SMS / Plivo
 ```
 
 Les autres modules de l'équipe suivent exactement la même convention sous `safemama/` (ex. `patiente`, `rendezvous`, `chatbot`).
@@ -36,6 +37,10 @@ Les autres modules de l'équipe suivent exactement la même convention sous `saf
 - **Normalisation téléphone Burkina Faso :** `PhoneNumberUtils.normalize(phone)` → format unique `+226XXXXXXXX`.
 - **Protocole calendrier actif (Module 2) :** injecter `RegleCalendrierService` et appeler `consulterRegleActive()`.
 - **Statistiques rendez-vous (Module 3) :** implémenter l'interface `@Component` `StatistiquesRendezVousProvider` ; elle sera branchée automatiquement sur `GET /api/v1/admin/statistiques`.
+- **Confirmation vocale / non-jointe (Module 3 ↔ Module 4) :** implémenter l'interface `@Component` `RendezVousCommunicationCallback` pour recevoir automatiquement les confirmations DTMF (`1`/`2`) et les passages en `NON_JOINTE`.
+- **Appel sur alerte critique (Module 5 → Module 4) :** injecter `AlerteCritiqueAppelPort` pour déclencher immédiatement un appel vocal sans donnée médicale lors d'une urgence critique.
+
+> Documentation détaillée du Module 4 : voir [docs/module4-communication.md](docs/module4-communication.md).
 
 ---
 
@@ -99,6 +104,22 @@ Les tests utilisent **H2 en mémoire (mode PostgreSQL)** et jouent les vraies mi
 | `PUT` | `/api/v1/admin/regles-calendrier` | Publier une nouvelle version (`v+1`) des règles |
 | `GET` | `/api/v1/admin/statistiques` | Statistiques agrégées anonymisées (filtres `cspsId`, `debut`, `fin`) |
 | `GET` | `/api/v1/admin/journaux-acces` | Journal des accès et actions d'administration (paginé) |
+| `GET` | `/api/v1/admin/communications/suivi` | Suivi des envois SMS/Appels, pannes et basculements Orange → BBG (`ADM-06`) |
+| `PATCH` | `/api/v1/admin/communications/incidents/{id}/resoudre` | Marquer un incident fournisseur comme résolu |
+| `POST` | `/api/v1/admin/communications/simulation-panne` | Simuler une panne fournisseur en `dev`/`test` *(interdit en `prod`)* |
+
+### Communication & Rappels — Module 4 (`/api/v1/communications`)
+| Méthode | Endpoint | Accès | Description |
+|---|---|---|---|
+| `POST` | `/api/v1/communications/chaines-rappel` | `ADMIN`, `AGENT_SANTE` | Programmer SMS (`08h-19h`, 160 car. GSM-7) puis appel (`09h-18h`) |
+| `GET` | `/api/v1/communications/rappels` | `ADMIN`, `AGENT_SANTE` | Lister les rappels paginés (cloisonnés par CSPS) |
+| `GET` | `/api/v1/communications/rappels/{id}` | `ADMIN`, `AGENT_SANTE` | Consulter un rappel |
+| `POST` | `/api/v1/communications/executer-file` | `ADMIN`, `AGENT_SANTE` | Exécuter un cycle du planificateur |
+| `POST` | `/api/v1/communications/rappels/{id}/relancer` | `ADMIN`, `AGENT_SANTE` | Relancer un rappel en échec ou en attente |
+| `POST` | `/api/v1/communications/rappels/{id}/retour-appel` | `ADMIN`, `AGENT_SANTE` | Enregistrer un retour DTMF (`1`/`2`) ou non-réponse |
+| `PATCH` | `/api/v1/communications/rendez-vous/{rendezVousId}/annuler` | `ADMIN`, `AGENT_SANTE` | Annuler les rappels en attente d'un rendez-vous |
+| `POST` | `/api/v1/communications/alertes-critiques/appel` | `ADMIN`, `AGENT_SANTE` | Déclencher un appel vocal d'urgence critique (Module 5) |
+| `POST` | `/api/v1/communications/webhooks/plivo/dtmf` | Secret `X-SafeMama-Webhook-Secret` | Webhook Plivo de retour DTMF / non-réponse |
 
 ---
 

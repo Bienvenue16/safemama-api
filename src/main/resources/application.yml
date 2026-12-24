@@ -31,3 +31,37 @@ safemama:
       lockout-duration-minutes: ${LOCKOUT_DURATION_MINUTES:15}
     cors:
       allowed-origins: ${CORS_ALLOWED_ORIGINS:http://localhost:4200,http://127.0.0.1:4200}
+  communication:
+    mode: ${COMMUNICATION_MODE:mock}
+    timezone: ${COMMUNICATION_TIMEZONE:Africa/Ouagadougou}
+    sender-name: ${SMS_SENDER_NAME:SafeMama}
+    sms-window-start-hour: 8
+    sms-window-end-hour: 19
+    voice-window-start-hour: 9
+    voice-window-end-hour: 18
+    critical-alert-bypass-window: true
+    max-attempts: ${COMMUNICATION_MAX_ATTEMPTS:3}
+    retry-delay-minutes: ${COMMUNICATION_RETRY_DELAY_MINUTES:30}
+    call-after-sms-delay-minutes: ${COMMUNICATION_CALL_DELAY_MINUTES:30}
+    scheduler:
+      enabled: ${COMMUNICATION_SCHEDULER_ENABLED:true}
+      fixed-delay-ms: ${COMMUNICATION_SCHEDULER_DELAY_MS:30000}
+      batch-size: 50
+    orange:
+      enabled: ${ORANGE_SMS_ENABLED:true}
+      oauth-token-url: ${ORANGE_OAUTH_TOKEN_URL:https://api.orange.com/oauth/v3/token}
+      base-url: ${ORANGE_SMS_BASE_URL:https://api.orange.com}
+      client-id: ${ORANGE_SMS_CLIENT_ID:}
+      client-secret: ${ORANGE_SMS_CLIENT_SECRET:}
+      sender-address: ${ORANGE_SMS_SENDER_ADDRESS:}
+    bbg:
+      enabled: ${BBG_SMS_ENABLED:true}
+      base-url: ${BBG_SMS_BASE_URL:https://api.bbgsms.com/v1}
+      api-key: ${BBG_SMS_API_KEY:}
+    plivo:
+      enabled: ${PLIVO_VOICE_ENABLED:true}
+      base-url: ${PLIVO_BASE_URL:https://api.plivo.com/v1}
+      auth-id: ${PLIVO_AUTH_ID:}
+      auth-token: ${PLIVO_AUTH_TOKEN:}
+      from-number: ${PLIVO_FROM_NUMBER:}
+      answer-url: ${PLIVO_ANSWER_URL:}
