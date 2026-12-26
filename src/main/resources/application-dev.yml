@@ -19,6 +19,9 @@ safemama:
       enabled: true
       phone: ${BOOTSTRAP_ADMIN_PHONE:+22670000001}
       password: ${BOOTSTRAP_ADMIN_PASSWORD:Admin@2026!}
+  communication:
+    mode: ${COMMUNICATION_MODE:mock}
+    webhook-secret: ${COMMUNICATION_WEBHOOK_SECRET:safemama-dev-plivo-webhook-secret}
 
 logging:
   level:

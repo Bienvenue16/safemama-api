@@ -147,11 +147,12 @@ class Module1AuditComplementaryTests {
                 .andExpect(status().isUnauthorized())
                 .andExpect(jsonPath("$.code").value("UNAUTHORIZED"));
 
-        // 2. JWT falsifié (altération de la signature)
+        // 2. JWT falsifié (altération au milieu de la signature — pas le dernier caractère qui porte 2 bits de padding Base64URL)
         String validToken = loginAndExtractToken(ADMIN_PHONE, ADMIN_PASSWORD);
-        char lastChar = validToken.charAt(validToken.length() - 1);
-        char alteredChar = (lastChar == 'A') ? 'B' : 'A';
-        String tamperedToken = validToken.substring(0, validToken.length() - 1) + alteredChar;
+        int sigIndex = validToken.length() - 5;
+        char targetChar = validToken.charAt(sigIndex);
+        char alteredChar = (targetChar == 'A') ? 'Z' : 'A';
+        String tamperedToken = validToken.substring(0, sigIndex) + alteredChar + validToken.substring(sigIndex + 1);
 
         mockMvc.perform(get("/api/v1/auth/me")
                         .header(HttpHeaders.AUTHORIZATION, "Bearer " + tamperedToken))
@@ -479,7 +480,7 @@ class Module1AuditComplementaryTests {
 
         assertThat(successCount).isGreaterThanOrEqualTo(1);
         long activeCount = regleCalendrierRepository.findAll().stream()
-                .filter(RegleCalendrier::isActif)
+                .filter(r -> r.isActif())
                 .count();
         assertThat(activeCount).isEqualTo(1L);
     }

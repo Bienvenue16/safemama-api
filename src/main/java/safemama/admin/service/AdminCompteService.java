@@ -81,7 +81,7 @@ public class AdminCompteService {
             throw new BusinessException("Le village de rattachement est obligatoire pour un ASC");
         }
 
-        Utilisateur created = utilisateurRepository.save(Utilisateur.builder()
+        Utilisateur created = utilisateurRepository.saveAndFlush(Utilisateur.builder()
                 .nom(request.nom().trim())
                 .prenom(request.prenom().trim())
                 .numeroTelephone(normalizedPhone)
@@ -130,7 +130,7 @@ public class AdminCompteService {
         utilisateur.setVillage(cleanVillage);
         utilisateur.setCsps(csps);
 
-        Utilisateur updated = utilisateurRepository.save(utilisateur);
+        Utilisateur updated = utilisateurRepository.saveAndFlush(utilisateur);
 
         tracerActionAdmin(adminId, TypeEvenementAcces.ACCOUNT_UPDATED, adresseIp,
                 "Modification compte #" + updated.getId());
@@ -157,7 +157,7 @@ public class AdminCompteService {
 
         utilisateur.setActif(false);
         utilisateur.revoquerSessions();
-        Utilisateur updated = utilisateurRepository.save(utilisateur);
+        Utilisateur updated = utilisateurRepository.saveAndFlush(utilisateur);
 
         tracerActionAdmin(adminId, TypeEvenementAcces.ACCOUNT_DISABLED, adresseIp,
                 "Désactivation compte #" + updated.getId() + " avec révocation immédiate des sessions");
@@ -180,7 +180,7 @@ public class AdminCompteService {
         utilisateur.setActif(true);
         utilisateur.setTentativesEchec(0);
         utilisateur.setBloqueJusqua(null);
-        Utilisateur updated = utilisateurRepository.save(utilisateur);
+        Utilisateur updated = utilisateurRepository.saveAndFlush(utilisateur);
 
         tracerActionAdmin(adminId, TypeEvenementAcces.ACCOUNT_REACTIVATED, adresseIp,
                 "Réactivation compte #" + updated.getId());

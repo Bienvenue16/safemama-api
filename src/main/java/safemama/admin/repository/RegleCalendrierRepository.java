@@ -4,6 +4,7 @@ import java.util.List;
 import java.util.Optional;
 
 import jakarta.persistence.LockModeType;
+import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
@@ -15,6 +16,7 @@ import safemama.admin.entity.RegleCalendrier;
  */
 public interface RegleCalendrierRepository extends JpaRepository<RegleCalendrier, Long> {
 
+    @EntityGraph(attributePaths = "modifiePar")
     Optional<RegleCalendrier> findByActifTrue();
 
     /**
@@ -27,5 +29,6 @@ public interface RegleCalendrierRepository extends JpaRepository<RegleCalendrier
 
     Optional<RegleCalendrier> findTopByOrderByVersionDesc();
 
+    @EntityGraph(attributePaths = "modifiePar")
     List<RegleCalendrier> findAllByOrderByVersionDesc();
 }
