@@ -18,3 +18,8 @@ safemama:
   admin:
     bootstrap:
       enabled: false
+  communication:
+    mode: mock
+    webhook-secret: test-plivo-webhook-secret
+    scheduler:
+      enabled: false

@@ -61,8 +61,8 @@ public class RegleCalendrierService {
             throw new BusinessException("Le nombre de CPN clés ne peut pas dépasser le nombre total de CPN");
         }
 
-        // Désactive l'ancienne version active sans la supprimer
-        regleCalendrierRepository.findByActifTrue().ifPresent(ancienne -> {
+        // Verrouille et désactive l'ancienne version active sans la supprimer (protection concurrence)
+        regleCalendrierRepository.findActiveForUpdate().ifPresent(ancienne -> {
             ancienne.setActif(false);
             regleCalendrierRepository.saveAndFlush(ancienne);
         });
@@ -73,7 +73,7 @@ public class RegleCalendrierService {
 
         Utilisateur admin = utilisateurRepository.findById(adminId).orElse(null);
 
-        RegleCalendrier nouvelle = regleCalendrierRepository.save(RegleCalendrier.builder()
+        RegleCalendrier nouvelle = regleCalendrierRepository.saveAndFlush(RegleCalendrier.builder()
                 .version(nouvelleVersion)
                 .nombreCpn(request.nombreCpn())
                 .nombreCpnCles(request.nombreCpnCles())

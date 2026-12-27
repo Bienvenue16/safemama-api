@@ -4,6 +4,7 @@ import java.time.Instant;
 import java.util.LinkedHashMap;
 import java.util.Map;
 
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
@@ -11,8 +12,10 @@ import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.core.AuthenticationException;
 import org.springframework.validation.FieldError;
 import org.springframework.web.bind.MethodArgumentNotValidException;
+import org.springframework.web.bind.MissingServletRequestParameterException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
+import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
 
 import jakarta.servlet.http.HttpServletRequest;
 import lombok.extern.slf4j.Slf4j;
@@ -78,6 +81,40 @@ public class GlobalExceptionHandler {
     }
 
     /**
+     * Gère un paramètre d'URL ou de requête au mauvais format (ex. enum inconnu, ID non numérique, date invalide).
+     */
+    @ExceptionHandler(MethodArgumentTypeMismatchException.class)
+    public ResponseEntity<ApiErrorResponse> handleTypeMismatch(
+            MethodArgumentTypeMismatchException ex,
+            HttpServletRequest request
+    ) {
+        return buildResponse(
+                HttpStatus.BAD_REQUEST,
+                "INVALID_PARAMETER",
+                "Valeur invalide pour le paramètre '" + ex.getName() + "'",
+                request,
+                null
+        );
+    }
+
+    /**
+     * Gère un paramètre de requête obligatoire manquant.
+     */
+    @ExceptionHandler(MissingServletRequestParameterException.class)
+    public ResponseEntity<ApiErrorResponse> handleMissingParam(
+            MissingServletRequestParameterException ex,
+            HttpServletRequest request
+    ) {
+        return buildResponse(
+                HttpStatus.BAD_REQUEST,
+                "MISSING_PARAMETER",
+                "Le paramètre obligatoire '" + ex.getParameterName() + "' est manquant",
+                request,
+                null
+        );
+    }
+
+    /**
      * Gère les refus d'autorisation RBAC déclenchés par Spring Security (@PreAuthorize).
      */
     @ExceptionHandler(AccessDeniedException.class)
@@ -97,6 +134,24 @@ public class GlobalExceptionHandler {
             HttpServletRequest request
     ) {
         return buildResponse(HttpStatus.UNAUTHORIZED, "UNAUTHORIZED", "Authentification requise", request, null);
+    }
+
+    /**
+     * Gère les violations de contraintes d'unicité en base (ex. créations ou mises à jour concurrentes).
+     */
+    @ExceptionHandler(DataIntegrityViolationException.class)
+    public ResponseEntity<ApiErrorResponse> handleDataIntegrityViolation(
+            DataIntegrityViolationException ex,
+            HttpServletRequest request
+    ) {
+        log.warn("Violation de contrainte d'intégrité sur {}", request.getRequestURI());
+        return buildResponse(
+                HttpStatus.CONFLICT,
+                "CONFLICT",
+                "Conflit de données : une ressource identique ou une mise à jour concurrente existe déjà",
+                request,
+                null
+        );
     }
 
     /**

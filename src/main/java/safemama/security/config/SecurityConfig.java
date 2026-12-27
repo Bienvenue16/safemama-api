@@ -12,6 +12,7 @@ import javax.crypto.spec.SecretKeySpec;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.security.config.Customizer;
@@ -100,8 +101,9 @@ public class SecurityConfig {
                                 writeErrorResponse(res, req, jsonMapper, HttpStatus.FORBIDDEN, "ACCESS_DENIED", "Accès refusé"))
                 )
                 .authorizeHttpRequests(auth -> auth
-                        // Endpoints publics uniquement : connexion + documentation Swagger
+                        // Endpoints publics uniquement : connexion, webhook Plivo (sécurisé par secret) + Swagger
                         .requestMatchers("/api/v1/auth/login").permitAll()
+                        .requestMatchers(HttpMethod.POST, "/api/v1/communications/webhooks/plivo/dtmf").permitAll()
                         .requestMatchers("/swagger-ui.html", "/swagger-ui/**", "/v3/api-docs/**").permitAll()
                         // Zone d'administration strictement réservée au rôle ADMIN
                         .requestMatchers("/api/v1/admin/**").hasRole("ADMIN")

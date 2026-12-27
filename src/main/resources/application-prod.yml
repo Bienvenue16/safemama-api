@@ -24,6 +24,9 @@ safemama:
   admin:
     bootstrap:
       enabled: false
+  communication:
+    mode: ${COMMUNICATION_MODE:live}
+    webhook-secret: ${COMMUNICATION_WEBHOOK_SECRET}
 
 logging:
   level:

@@ -29,10 +29,13 @@ public interface UtilisateurRepository extends JpaRepository<Utilisateur, Long> 
 
     boolean existsByRole(Role role);
 
+    @EntityGraph(attributePaths = "csps")
     List<Utilisateur> findAllByOrderByCreatedAtDesc();
 
+    @EntityGraph(attributePaths = "csps")
     List<Utilisateur> findByRoleOrderByNomAscPrenomAsc(Role role);
 
+    @EntityGraph(attributePaths = "csps")
     List<Utilisateur> findByCspsIdOrderByNomAscPrenomAsc(Long cspsId);
 
     long countByRole(Role role);

@@ -83,7 +83,7 @@ public class AuthService {
             throw new InvalidCredentialsException();
         }
 
-        Utilisateur utilisateur = optUser.get();
+        Utilisateur utilisateur = optUser.orElseThrow(InvalidCredentialsException::new);
 
         // 1. Compte désactivé par l'administrateur (AGT-01 / ADM-02)
         if (!utilisateur.isActif()) {

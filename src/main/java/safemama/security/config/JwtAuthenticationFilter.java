@@ -55,7 +55,7 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
 
         try {
             Jwt jwt = jwtService.decodeAndValidate(token);
-                        String subject = jwt.getSubject();
+            String subject = jwt.getSubject();
             if (subject == null) {
                 SecurityContextHolder.clearContext();
                 filterChain.doFilter(request, response);
