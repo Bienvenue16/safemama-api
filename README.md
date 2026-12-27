@@ -1,164 +1,189 @@
-# SafeMama.AI - Backend API (`safemama-api`)
+# SafeMama.AI API
 
-API REST backend de la plateforme **SafeMama.AI** (accompagnement organisationnel du suivi de grossesse et du suivi préventif).  
-> **Important :** la plateforme a une vocation strictement organisationnelle et informative (aucun diagnostic ni prescription médicale).
+Plateforme REST d'accompagnement organisationnel de la grossesse et du suivi préventif (CPN/PEV).
+Stack : Java 21 · Spring Boot 4.2 · Spring Security + JWT (HS256) · Argon2id · PostgreSQL 15+ (17 recommandé) · Flyway · OpenAPI 3.
 
----
+## Modules applicatifs
 
-## 1. Stack technique
+| # | Module | Packages |
+|---|--------|----------|
+| 1 | Socle / Sécurité / Admin | `safemama.security`, `safemama.admin`, `safemama.common` |
+| 2 | Patientes & Nourrissons | `safemama.patiente`, `safemama.Entity`, `safemama.Repository` |
+| 3 | Suivi CPN/PEV & Exports | `safemama.suivi` (PDF, Excel, calendrier CPN, exports) |
+| 4 | Rendez-vous & Visites ASC | `safemama.rendezvous` |
+| 5 | Communication SMS/Appels vocaux | `safemama.communication` (Orange/BBG SMS, Plivo Vocal, webhooks DTMF) |
+| 6 | Chatbot & Éducation sanitaire | `safemama.chatbot` (Mistral AI, RAG local, coupe-circuit CRITIQUE → appel vocal) |
 
-- **Langage :** Java 21 (LTS)
-- **Framework :** Spring Boot 4.2.1 (Spring Framework 7, Spring Security 7, Jackson 3)
-- **Base de données :** PostgreSQL 17 (Docker en `dev`, PostgreSQL managé en `prod`, H2 `MODE=PostgreSQL` en `test`)
-- **Migrations SQL :** Flyway (`src/main/resources/db/migration/`)
-- **Sécurité :** JWT HS256 (Nimbus), hachage des mots de passe **Argon2id**, RBAC (`@PreAuthorize`), révocation immédiate par `tokenVersion`, anti-brute-force, journal des accès
-- **Documentation API :** OpenAPI 3 / Swagger UI (`springdoc-openapi` 3.2)
-- **Intégration continue :** GitHub Actions (`.github/workflows/ci.yml`)
+### Flux inter-modules (Zéro mock en prod)
+- **Module 6 → Module 5 :** l'appel vocal d'alerte critique `CRITIQUE` route via `AlerteCritiqueAppelPort` (implémenté par `RappelOrchestratorService`).
+- **Module 5 → Module 4 :** le retour vocal DTMF (touche 1/2) déclenche `RendezVousCommunicationCallback` (confirmation / refus / non-jointe) via `RendezVousCommunicationCallbackImpl` (`@ConditionalOnMissingBean` pour permettre l'injection de test).
+- **Module 1 → Module 4 :** statistiques globales via `RendezVousStatistiquesProviderImpl` (provider objet résolu depuis `ObjectProvider`).
+- **Module 6 :** JWT réel (`AuthCurrentUserAdapter`), CSPS réels (`CspsCentreSanteAdapter` via `CspsService`), base de connaissances réelle (`LocalBaseConnaissanceAdapter` → `MessageEducatifRepository`).
 
----
+## Prérequis
+- **JDK 21** (Temurin recommandé)
+- **PostgreSQL 15+ (17 recommandé)** — installé localement (Linux ou Windows, sans Docker) ou via Docker (optionnel)
+- **Un compte Mistral AI** (Module 6 en prod)
+- **Docker 24+ : (optionnel)** — aucunement requis ; l'application tourne directement via le jar Spring Boot (voir « Démarrage rapide (développement) — sans Docker » ci-dessous)
 
-## 2. Architecture modulaire
+## PostgreSQL — configuration détaillée
 
-Chaque module métier possède son propre package sous `safemama/` avec les couches standard (`controller`, `service`, `repository`, `entity`, `dto`, `mapper`, `exception`) :
+SafeMama.AI **ne démarre jamais** sans base PostgreSQL joignable et migrée : Flyway exécute les migrations au démarrage (`ddl-auto: validate` — Hibernate ne crée/modifie rien). La base peut être provisionnée **sans Docker** (recommandé) ou via Docker.
 
-```text
-src/main/java/safemama/
-├── common/        # Socle transversal : ApiErrorResponse, ApiException, GlobalExceptionHandler, Swagger, PhoneNumberUtils (+226)
-├── security/      # Entité commune Utilisateur, Role, JournalAcces, JWT, Argon2id, RBAC, /api/v1/auth/*
-├── admin/         # Administration : CSPS, Comptes, Règles calendrier versionnées, Statistiques, Journal d'accès
-└── communication/ # Module 4 : Rappel (abstraite), MessageSms, AppelVocal, @Scheduled, Orange SMS / BBG SMS / Plivo
+### Option A — PostgreSQL installé localement (sans Docker) — recommandé
+
+Aucune dépendance Docker n'est requise : PostgreSQL (15, 16 ou 17) se lance directement sur la machine.
+
+#### 1. Sous Linux (Debian/Ubuntu)
+```bash
+# Démarrer PostgreSQL et ouvrir le shell administrateur :
+sudo -u postgres psql
 ```
 
-Les autres modules de l'équipe suivent exactement la même convention sous `safemama/` (ex. `patiente`, `rendezvous`, `chatbot`).
+#### 2. Sous Windows (PowerShell ou SQL Shell)
+Sur Windows, l'installateur PostgreSQL écoute par défaut sur le port **`5432`** (penser à définir `DB_PORT=5432` en développement, car le profil `dev` utilise `5433` par défaut).
 
-### Points d'intégration fournis par le Module 1 aux autres modules
-- **Utilisateur connecté & anti-IDOR/BOLA :** injecter `@AuthenticationPrincipal AuthenticatedUser currentUser` dans vos contrôleurs et utiliser `currentUser.canAccessCsps(targetCspsId)`.
-- **Exceptions métier uniformes :** lever `ResourceNotFoundException` (`404`), `ConflictException` (`409`), `BusinessException` (`400`), `ForbiddenAccessException` (`403`) ou hériter de `ApiException`.
-- **Normalisation téléphone Burkina Faso :** `PhoneNumberUtils.normalize(phone)` → format unique `+226XXXXXXXX`.
-- **Protocole calendrier actif (Module 2) :** injecter `RegleCalendrierService` et appeler `consulterRegleActive()`.
-- **Statistiques rendez-vous (Module 3) :** implémenter l'interface `@Component` `StatistiquesRendezVousProvider` ; elle sera branchée automatiquement sur `GET /api/v1/admin/statistiques`.
-- **Confirmation vocale / non-jointe (Module 3 ↔ Module 4) :** implémenter l'interface `@Component` `RendezVousCommunicationCallback` pour recevoir automatiquement les confirmations DTMF (`1`/`2`) et les passages en `NON_JOINTE`.
-- **Appel sur alerte critique (Module 5 → Module 4) :** injecter `AlerteCritiqueAppelPort` pour déclencher immédiatement un appel vocal sans donnée médicale lors d'une urgence critique.
+```powershell
+# Ouvrir psql (adaptez le numéro de version 15/16/17 si nécessaire) :
+& "C:\Program Files\PostgreSQL\15\bin\psql.exe" -U postgres
+```
 
-> Documentation détaillée du Module 4 : voir [docs/module4-communication.md](docs/module4-communication.md).
+#### 3. Créer le rôle et la base applicative (Linux & Windows)
+Dans l'invite `postgres=#`, exécuter :
 
----
+```sql
+CREATE ROLE safemama LOGIN PASSWORD 'Safemama2026!';
+CREATE DATABASE safemama_db OWNER safemama;
+GRANT CONNECT ON DATABASE safemama_db TO safemama;
+\q
+```
 
-## 3. Démarrage rapide en local (profil `dev`)
+Contrôler que la connexion fonctionne avec le rôle applicatif :
 
-### Prérequis
-- Java 21 (JDK)
-- Docker & Docker Compose
+```bash
+# Linux / macOS :
+psql "postgresql://safemama:<motDePasseFort>@localhost:5432/safemama_db" -c "SELECT 1;"
+```
 
-### Étapes
-1. **Démarrer PostgreSQL (port `5433` par défaut) :**
+```powershell
+# Windows (PowerShell) :
+& "C:\Program Files\PostgreSQL\15\bin\psql.exe" "postgresql://safemama:<motDePasseFort>@localhost:5432/safemama_db" -c "SELECT 1;"
+```
+
+Puis configurer les variables d'environnement (Option A ou B) :
+
+| Variable | Rôle | Défaut |
+|----------|------|--------|
+| `DB_HOST` | Hôte PostgreSQL | `localhost` |
+| `DB_PORT` | Port PostgreSQL | `5433` (profil dev, défaut) / `5432` (prod & défaut Windows) |
+| `DB_NAME` | Nom de la base | `safemama_db` |
+| `DB_USER` | Rôle applicatif | `safemama` |
+| `DB_PASSWORD` | Mot de passe du rôle | (requis en prod) |
+
+> En production, `application-prod.yml` lie `spring.datasource.url` à `jdbc:postgresql://${DB_HOST}:${DB_PORT:5432}/${DB_NAME}` — aucun secret par défaut n'est embarqué.
+
+**Cas particulier Linux — sans gestionnaire de paquets** (ex. conteneur sandbox, CI, hôte minimal) :
+
+1. Télécharger le paquet Debian officiel de PostgreSQL 17 (ex. `postgresql-17_17.12-0+deb13u1_amd64.deb`) et l'extraire (`dpkg-deb -x postgresql-17_*.deb /tmp/pg17`) — aucune installation système.
+2. Initialiser les données localement :
    ```bash
-   docker compose up -d
-   docker compose ps
+   export PATH=/tmp/pg17/usr/lib/postgresql/17/bin:$PATH
+   initdb -D /tmp/pgdata -E UTF8 --auth-local=trust --auth-host=scram-sha-256 --pwfile=<(echo "<motDePasseFort>")
    ```
-2. **Lancer l'API :**
-   - Windows (PowerShell) : `.\mvnw.cmd spring-boot:run`
-   - Linux / macOS : `./mvnw spring-boot:run`
-3. **Ouvrir Swagger UI :**  
-   http://localhost:8080/swagger-ui.html
-
-### Compte administrateur initial (`dev` uniquement)
-Créé automatiquement au premier démarrage **uniquement lorsque `SPRING_PROFILES_ACTIVE=dev`** si aucun admin n'existe (désactivé en `test` et `prod`).  
-> **Sécurité :** ne jamais réutiliser les identifiants ni la clé JWT de secours du profil `dev` dans un environnement partagé ou en production. Voir `.env.example` pour la configuration par variables d'environnement.
-- **Téléphone par défaut (dev local) :** `+22670000001` *(surchargeable via `BOOTSTRAP_ADMIN_PHONE`)*
-- **Mot de passe par défaut (dev local) :** `Admin@2026!` *(surchargeable via `BOOTSTRAP_ADMIN_PASSWORD`)*
-
----
-
-## 4. Tests automatisés (profil `test`)
-
-Les tests utilisent **H2 en mémoire (mode PostgreSQL)** et jouent les vraies migrations **Flyway** :
-- Windows : `.\mvnw.cmd test` *(ou `.\mvnw.cmd verify` pour inclure le packaging)*
-- Linux / macOS : `./mvnw test`
-
----
-
-## 5. Endpoints du Module 1
-
-### Authentification (`/api/v1/auth`)
-| Méthode | Endpoint | Accès | Description |
-|---|---|---|---|
-| `POST` | `/api/v1/auth/login` | Public | Connexion (téléphone `+226` ou e-mail) → JWT Bearer |
-| `GET` | `/api/v1/auth/me` | Authentifié | Profil de l'utilisateur connecté |
-| `POST` | `/api/v1/auth/logout` | Authentifié | Déconnexion + révocation immédiate des sessions |
-| `POST` | `/api/v1/auth/change-password` | Authentifié | Changement de mot de passe (Argon2id) + révocation |
-
-### Administration (`/api/v1/admin`, réservé au rôle `ADMIN`)
-| Méthode | Endpoint | Description |
-|---|---|---|
-| `GET / POST` | `/api/v1/admin/csps` | Lister / Créer un CSPS (contrôle de doublon `nom + localite`) |
-| `GET / PUT` | `/api/v1/admin/csps/{id}` | Consulter / Modifier un CSPS |
-| `PATCH` | `/api/v1/admin/csps/{id}/desactiver` | Désactiver un CSPS sans supprimer l'historique |
-| `PATCH` | `/api/v1/admin/csps/{id}/reactiver` | Réactiver un CSPS précédemment désactivé |
-| `GET / POST` | `/api/v1/admin/comptes` | Lister (filtres `role`, `cspsId`) / Créer un compte |
-| `GET / PUT` | `/api/v1/admin/comptes/{id}` | Consulter / Modifier un compte |
-| `PATCH` | `/api/v1/admin/comptes/{id}/desactiver` | Désactiver un compte + révocation immédiate JWT |
-| `PATCH` | `/api/v1/admin/comptes/{id}/reactiver` | Réactiver un compte |
-| `GET` | `/api/v1/admin/regles-calendrier/active` | Consulter la version active des règles du calendrier |
-| `GET` | `/api/v1/admin/regles-calendrier/historique` | Historique complet des versions |
-| `PUT` | `/api/v1/admin/regles-calendrier` | Publier une nouvelle version (`v+1`) des règles |
-| `GET` | `/api/v1/admin/statistiques` | Statistiques agrégées anonymisées (filtres `cspsId`, `debut`, `fin`) |
-| `GET` | `/api/v1/admin/journaux-acces` | Journal des accès et actions d'administration (paginé) |
-| `GET` | `/api/v1/admin/communications/suivi` | Suivi des envois SMS/Appels, pannes et basculements Orange → BBG (`ADM-06`) |
-| `PATCH` | `/api/v1/admin/communications/incidents/{id}/resoudre` | Marquer un incident fournisseur comme résolu |
-| `POST` | `/api/v1/admin/communications/simulation-panne` | Simuler une panne fournisseur en `dev`/`test` *(interdit en `prod`)* |
-
-### Communication & Rappels — Module 4 (`/api/v1/communications`)
-| Méthode | Endpoint | Accès | Description |
-|---|---|---|---|
-| `POST` | `/api/v1/communications/chaines-rappel` | `ADMIN`, `AGENT_SANTE` | Programmer SMS (`08h-19h`, 160 car. GSM-7) puis appel (`09h-18h`) |
-| `GET` | `/api/v1/communications/rappels` | `ADMIN`, `AGENT_SANTE` | Lister les rappels paginés (cloisonnés par CSPS) |
-| `GET` | `/api/v1/communications/rappels/{id}` | `ADMIN`, `AGENT_SANTE` | Consulter un rappel |
-| `POST` | `/api/v1/communications/executer-file` | `ADMIN`, `AGENT_SANTE` | Exécuter un cycle du planificateur |
-| `POST` | `/api/v1/communications/rappels/{id}/relancer` | `ADMIN`, `AGENT_SANTE` | Relancer un rappel en échec ou en attente |
-| `POST` | `/api/v1/communications/rappels/{id}/retour-appel` | `ADMIN`, `AGENT_SANTE` | Enregistrer un retour DTMF (`1`/`2`) ou non-réponse |
-| `PATCH` | `/api/v1/communications/rendez-vous/{rendezVousId}/annuler` | `ADMIN`, `AGENT_SANTE` | Annuler les rappels en attente d'un rendez-vous |
-| `POST` | `/api/v1/communications/alertes-critiques/appel` | `ADMIN`, `AGENT_SANTE` | Déclencher un appel vocal d'urgence critique (Module 5) |
-| `POST` | `/api/v1/communications/webhooks/plivo/dtmf` | Secret `X-SafeMama-Webhook-Secret` | Webhook Plivo de retour DTMF / non-réponse |
-
----
-
-## 6. Migrations Flyway et historique
-
-- Les scripts communs sont placés dans `src/main/resources/db/migration/`.
-- Les contraintes spécifiques au moteur SQL sont séparées via `{vendor}` :
-  - `db/migration-vendor/postgresql/V9__audit_module1_unicite.sql` (index unique partiel `WHERE actif = TRUE` sur `regles_calendrier` + index unique fonctionnel insensible à la casse sur `csps`).
-  - `db/migration-vendor/h2/V9__audit_module1_unicite.sql` (équivalent exact pour la suite de tests H2/CI).
-- **Règle Flyway :** ne jamais supprimer ni modifier une migration déjà enregistrée (y compris d'éventuels scripts historiques vides comme `V3` ou `V5` sur d'autres branches) afin de ne pas casser les checksums des bases existantes ; toute évolution passe par une nouvelle migration numérotée.
-
----
-
-## 7. Déploiement en production (profil `prod`)
-
-> **Vérification obligatoire avant mise en ligne :** confirmer que `SPRING_PROFILES_ACTIVE=prod` est bien défini afin que le bootstrap administrateur et Swagger soient désactivés et que `JWT_SECRET` soit exigé par variable d'environnement (voir `.env.example`).
-
-1. **Compiler le livrable JAR :**
+3. Démarrer en arrière-plan (port et socket projetés — le défaut `/var/run/postgresql` n'existe pas en sandbox) :
    ```bash
-   ./mvnw clean package
+   pg_ctl -D /tmp/pgdata -l /tmp/pgdata/log.txt -o "-h 127.0.0.1 -p 5433 -k /tmp/pg_socket" start
    ```
-2. **Générer une clé secrète JWT cryptographique (au moins 256 bits en Base64) :**
+4. Créer le rôle et la base **via le socket local** (auth trust) :
    ```bash
-   openssl rand -base64 32
+   psql -h /tmp/pg_socket -p 5433 -U <superuser-initdb> -d postgres \
+     -c "CREATE ROLE safemama LOGIN PASSWORD '<motDePasseFort>';" \
+     -c "CREATE DATABASE safemama_db OWNER safemama;"
    ```
-3. **Variables d'environnement obligatoires en `prod` :**
-   - `SPRING_PROFILES_ACTIVE=prod`
-   - `DB_HOST`, `DB_PORT` *(défaut `5432`)*, `DB_NAME`, `DB_USER`, `DB_PASSWORD`
-   - `JWT_SECRET` *(clé Base64 >= 32 octets, obligatoire)*
-   - Optionnelles : `SERVER_PORT` *(défaut `8080`)*, `JWT_EXPIRATION_MINUTES` *(défaut `30`)*, `CORS_ALLOWED_ORIGINS` *(URLs du frontend Angular)*, `SWAGGER_ENABLED` *(défaut `false` en prod)*
-4. **Lancer le serveur :**
-   ```bash
-   java -jar target/safemama-api-0.0.1-SNAPSHOT.jar
-   ```
+5. Configurer l'application pour rejoindre cette instance via `DB_HOST=127.0.0.1`, `DB_PORT=5433` (`application-dev.yml` utilise déjà `5433` par défaut).
 
----
+### Option B — Docker Compose (alternative)
 
-## 8. Workflow Git de l'équipe
+```bash
+# 1. Copier le modèle de configuration et le remplir
+cp .env.example .env
+#   → DB_PASSWORD : mot de passe fort (openssl rand -base64 24)
+#   → JWT_SECRET  : openssl rand -base64 32
+#   → comm/communication + MISTRAL_API_KEY : voir "Variables d'environnement" ci-dessous
 
-- Ne jamais pousser directement sur `main`.
-- Créer une branche par fonctionnalité depuis `develop` (ou `main`) : `git checkout -b feature/<nom>`.
-- Ouvrir une **Pull Request** et vérifier que le pipeline **CI - SafeMama API** est au vert  avant la relecture par un pair.
+# 2. Démarrer uniquement la base (démarrage initial)
+docker compose up -d db
+docker compose ps db    # vérifier que le healthcheck est "healthy"
+
+# 3. (Optionnel) Appliquer les migrations à la main — Flyway les applique automatiquement au boot de l'API
+# docker compose exec db psql -U ${DB_USER} -d ${DB_NAME} -c "SELECT version, description FROM flyway_schema_history ORDER BY installed_rank;"
+
+# 4. Démarrer l'application (profil prod)
+docker compose up -d api
+```
+
+Le healthcheck `pg_isready` côté compose garantit que le service API ne démarre que lorsque PostgreSQL accepte les connexions (`depends_on: condition: service_healthy`).
+
+### Migrations Flyway
+
+- Dossier : `src/main/resources/db/migration` (migrations communes) + `db/migration-vendor/{vendor}` (correctifs spécifiques dialecte — actuellement `postgresql/V9__audit_module1_unicite.sql`, index unique partiel et fonctionnel PostgreSQL).
+- Chaîne active (out-of-order activé) : `V1 → V2 → V2_1 → V4 → V6 → V7 → V9 (PostgreSQL) → V10` — 8 migrations. Les migrations vides numérotées `V3`/`V5` ont été supprimées (elles étaient réellement vides ; l'historique Flyway n'a pas de migration appliquée à V3/V5 pour les environnements créés à partir du code actuel).
+- **Ne jamais modifier une migration déjà appliquée** : créer une migration corrective du type `V<next>__description.sql` et incrémenter le numéro supérieur à `V10`.
+- `application.yml` fige `ddl-auto: validate` : Hibernate valide la base à chaque démarrage et refuse de démarrer si le modèle JPA et le schéma divergent.
+
+### Vérifications post-démarrage
+
+```bash
+# 1. API migrée et prête (Swagger désactivé en prod ; l'endpoint renvoie 404 par défaut)
+curl -s -o /dev/null -w "%{http_code}\n" https://<host-api>/v3/api-docs
+
+# 2. Bornes d'exécution des migrations (depuis la base — Option A : psql direct ; Option B : docker compose exec)
+psql "postgresql://${DB_USER}:<motDePasseFort>@localhost:${DB_PORT:-5432}/${DB_NAME}" -c \
+  "SELECT version, description, success FROM flyway_schema_history ORDER BY installed_rank;"
+# → les 8 versions attendues (1, 2, 2.1, 4, 6, 7, 9, 10), toutes success = true
+
+# 3. Compte admin fonctionnel — POST /api/v1/auth/login puis GET /api/v1/auth/me
+```
+
+## Démarrage rapide (développement) — sans Docker
+
+### Linux / macOS (Bash)
+```bash
+# 1. Configuration (aucune dépendance Docker requise)
+cp .env.example .env
+#   → définir JWT_SECRET (openssl rand -base64 32) et les valeurs de dev
+
+# 2. Base de données PostgreSQL 15+ locale — Option A ci-dessus (sans Docker)
+#    → vérifier : psql "postgresql://safemama:<pwd>@localhost:5433/safemama_db" -c "SELECT 1;"
+
+# 3. Build + tests
+export JAVA_HOME=/chemin/vers/jdk21
+./mvnw clean verify
+
+# 4. Lancement — directement via le jar (aucune conteneurisation requise)
+java -jar target/safemama-api-0.0.1-SNAPSHOT.jar
+#    Variables dev attendues (sinon défauts dev) :
+#    SPRING_PROFILES_ACTIVE=dev  DB_HOST=localhost  DB_PORT=5433  DB_NAME=safemama_db  DB_USER=safemama  DB_PASSWORD=<pwd>
+```
+
+### Windows (PowerShell)
+```powershell
+# 1. Configuration
+Copy-Item .env.example .env
+
+# 2. Variables d'environnement de session (port 5432 par défaut sous Windows)
+$env:SPRING_PROFILES_ACTIVE = "dev"
+$env:DB_HOST = "localhost"
+$env:DB_PORT = "5432"
+$env:DB_NAME = "safemama_db"
+$env:DB_USER = "safemama"
+$env:DB_PASSWORD = "Safemama2026!"
+$env:JWT_SECRET = "<cleBase64De32OctetsMinimum>"
+
+# 3. Build + tests
+.\mvnw.cmd clean verify
+
+# 4. Lancement — directement via le jar
+java -jar target\safemama-api-0.0.1-SNAPSHOT.jar
+```
+

@@ -78,7 +78,8 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
                         utilisateur.getNumeroTelephone(),
                         utilisateur.getRole(),
                         cspsId,
-                        utilisateur.getVillage()
+                        utilisateur.getVillage(),
+                        utilisateur.getFonction()
                 );
 
                 var authorities = List.of(new SimpleGrantedAuthority(utilisateur.getRole().asAuthority()));

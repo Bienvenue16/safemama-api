@@ -1,21 +1,57 @@
+# ============================================================================
+# SafeMama.AI — Stack complète (PostgreSQL 17 + API)
+#
+# Usage :
+#   ./mvnw clean package -DskipTests        # build local (ou laisser docker build faire)
+#   docker compose up -d                    # démarrer PostgreSQL + API
+#   docker compose logs -f api              # suivre les logs
+#   docker compose down                     # arrêter (volumes conservés)
+#   docker compose down -v                  # arrêter + SUPPRIMER volumes (détruire la base !)
+#
+# Avant de démarrer : copier .env.example en .env, remplir les valeurs (JWT_SECRET,
+# DB_PASSWORD, secrets télécoms, MISTRAL_API_KEY...).
+# ============================================================================
+
 services:
-  postgres:
+  db:
     image: postgres:17-alpine
-    container_name: safemama-postgres
+    container_name: safemama-db
     restart: unless-stopped
     environment:
       POSTGRES_DB: ${DB_NAME:-safemama_db}
       POSTGRES_USER: ${DB_USER:-safemama}
-      POSTGRES_PASSWORD: ${DB_PASSWORD:-safemama_dev_pwd}
+      POSTGRES_PASSWORD: ${DB_PASSWORD:?Definir DB_PASSWORD dans .env}
     ports:
       - "${DB_PORT:-5433}:5432"
     volumes:
-      - safemama_pgdata:/var/lib/postgresql/data
+      - safemama-db-data:/var/lib/postgresql/data
     healthcheck:
-      test: [ "CMD-SHELL", "pg_isready -U ${DB_USER:-safemama} -d ${DB_NAME:-safemama_db}" ]
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
       interval: 10s
       timeout: 5s
       retries: 5
+      start_period: 10s
+
+  api:
+    build: .
+    image: safemama-api:latest
+    container_name: safemama-api
+    restart: unless-stopped
+    env_file:
+      - .env
+    environment:
+      # Le conteneur API doit joindre PostgreSQL via le réseau interne de compose
+      SPRING_PROFILES_ACTIVE: ${SPRING_PROFILES_ACTIVE:-prod}
+      DB_HOST: db
+      DB_PORT: "5432"
+      SERVER_PORT: "8080"
+    depends_on:
+      db:
+        condition: service_healthy
+    ports:
+      - "${SERVER_PORT:-8080}:8080"
+    restart: unless-stopped
 
 volumes:
-  safemama_pgdata:
+  safemama-db-data:
+    driver: local

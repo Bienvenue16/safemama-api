@@ -4,8 +4,6 @@ package safemama.suivi.service;
 import java.time.LocalDate;
 import java.util.List;
 
-import org.springframework.security.core.Authentication;
-import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -43,9 +41,10 @@ public class VaccinationService {
     @Transactional
     public VaccinationResponse enregistrer(
             Long echeanceId,
-            EnregistrerVaccinationRequest request) {
+            EnregistrerVaccinationRequest request,
+            AuthenticatedUser principal) {
 
-        AuthenticatedUser principal = recupererAgentConnecte();
+        verifierAgent(principal);
 
         if (request.dateAdministration().isAfter(LocalDate.now())) {
             throw new BusinessException(
@@ -112,9 +111,10 @@ public class VaccinationService {
 
     @Transactional(readOnly = true)
     public List<VaccinationResponse> consulterHistoriqueDossier(
-            Long dossierId) {
+            Long dossierId,
+            AuthenticatedUser principal) {
 
-        AuthenticatedUser principal = recupererAgentConnecte();
+        verifierAgent(principal);
 
         DossierSuivi dossier = dossierSuiviRepository.findById(dossierId)
                 .orElseThrow(() -> new ResourceNotFoundException(
@@ -145,9 +145,10 @@ public class VaccinationService {
 
     @Transactional(readOnly = true)
     public List<VaccinationResponse> consulterHistoriqueNourrisson(
-            Long nourrissonId) {
+            Long nourrissonId,
+            AuthenticatedUser principal) {
 
-        AuthenticatedUser principal = recupererAgentConnecte();
+        verifierAgent(principal);
 
         Nourrisson nourrisson = nourrissonRepository.findById(nourrissonId)
                 .orElseThrow(() -> new ResourceNotFoundException(
@@ -196,26 +197,17 @@ public class VaccinationService {
         );
     }
 
-    private AuthenticatedUser recupererAgentConnecte() {
-
-        Authentication authentication =
-                SecurityContextHolder.getContext().getAuthentication();
-
-        if (authentication == null
-                || !(authentication.getPrincipal()
-                instanceof AuthenticatedUser principal)) {
+    private void verifierAgent(AuthenticatedUser principal) {
+        if (principal == null) {
             throw new ForbiddenAccessException(
                     "Utilisateur authentifié introuvable."
             );
         }
-
         if (principal.role() != Role.AGENT_SANTE) {
             throw new ForbiddenAccessException(
                     "Seul un agent de santé peut effectuer cette opération."
             );
         }
-
-        return principal;
     }
 
     private void verifierAccesCsps(

@@ -1,13 +1,13 @@
 package safemama.integration;
 
-import com.safemama.chatbot.model.RoleUtilisateur;
-import com.safemama.chatbot.port.CurrentUserPort;
-import com.safemama.chatbot.port.dto.UtilisateurConnecte;
+import safemama.chatbot.model.RoleUtilisateur;
+import safemama.chatbot.port.CurrentUserPort;
+import safemama.chatbot.port.dto.UtilisateurConnecte;
+import safemama.security.config.AuthenticatedUser;
+import safemama.security.entity.Role;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Component;
-import safemama.security.config.AuthenticatedUser;
-import safemama.security.entity.Role;
 
 @Component
 public class AuthCurrentUserAdapter implements CurrentUserPort {
@@ -21,11 +21,17 @@ public class AuthCurrentUserAdapter implements CurrentUserPort {
         if (auth.getPrincipal() instanceof AuthenticatedUser user) {
             return new UtilisateurConnecte(
                     user.id(),
+                    nomComplet(user),
+                    mapRole(user.role()),
                     user.numeroTelephone(),
-                    mapRole(user.role())
+                    user.fonction()
             );
         }
         throw new IllegalStateException("Principal inattendu dans le contexte de sécurité : " + auth.getPrincipal());
+    }
+
+    private String nomComplet(AuthenticatedUser user) {
+        return user.numeroTelephone() != null ? user.numeroTelephone() : "Utilisateur " + user.id();
     }
 
     private RoleUtilisateur mapRole(Role role) {

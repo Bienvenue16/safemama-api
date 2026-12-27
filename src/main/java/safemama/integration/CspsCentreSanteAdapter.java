@@ -1,33 +1,51 @@
 package safemama.integration;
 
-import com.safemama.chatbot.port.CentreSantePort;
-import com.safemama.chatbot.port.dto.InfoCsps;
+import safemama.admin.dto.CspsResponse;
+import safemama.admin.service.CspsService;
+import safemama.chatbot.port.CentreSantePort;
+import safemama.chatbot.port.dto.InfoCsps;
+import safemama.security.config.AuthenticatedUser;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Component;
-import safemama.admin.repository.CspsRepository;
-import safemama.security.config.AuthenticatedUser;
 
+import java.util.List;
 import java.util.Optional;
 
+/**
+ * Adapte le port CentreSantePort du chatbot vers la vraie source administrative
+ * (CspsService — ADM-03). Le téléphone du CSPS n'est pas encore stocké en base ;
+ * il est donc volontairement laissé null plutôt que d'être inventé (PAT-09).
+ */
 @Component
 public class CspsCentreSanteAdapter implements CentreSantePort {
 
-    private final CspsRepository cspsRepository;
+    private final CspsService cspsService;
 
-    public CspsCentreSanteAdapter(CspsRepository cspsRepository) {
-        this.cspsRepository = cspsRepository;
+    public CspsCentreSanteAdapter(CspsService cspsService) {
+        this.cspsService = cspsService;
     }
 
     @Override
     public Optional<InfoCsps> trouverCspsPlusProche(Long patienteId) {
         Authentication auth = SecurityContextHolder.getContext().getAuthentication();
         if (auth != null && auth.getPrincipal() instanceof AuthenticatedUser user && user.cspsId() != null) {
-            return cspsRepository.findById(user.cspsId())
-                    .map(csps -> new InfoCsps(csps.getNom(), csps.getLocalite(), "112"));
+            try {
+                CspsResponse csps = cspsService.consulter(user.cspsId());
+                if (csps != null) {
+                    return Optional.of(new InfoCsps(csps.nom(), csps.localite(), null));
+                }
+            } catch (RuntimeException ex) {
+                // CSPS du compte périmé/inexistant : on bascule sur la liste active
+                // plutôt que de faire échouer l'orientation de secours.
+            }
         }
-        return cspsRepository.findByActifTrueOrderByNomAsc().stream()
-                .findFirst()
-                .map(csps -> new InfoCsps(csps.getNom(), csps.getLocalite(), "112"));
+
+        List<CspsResponse> actifs = cspsService.lister(true);
+        if (actifs.isEmpty()) {
+            return Optional.empty();
+        }
+        CspsResponse premier = actifs.get(0);
+        return Optional.of(new InfoCsps(premier.nom(), premier.localite(), null));
     }
 }

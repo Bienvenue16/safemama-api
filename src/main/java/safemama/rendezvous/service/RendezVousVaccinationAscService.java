@@ -56,6 +56,18 @@ public class RendezVousVaccinationAscService {
         return rendezVousRepository.save(rdv);
     }
 
+    /**
+     * Patiente contactée au téléphone mais qui refuse de venir (touche DTMF 2).
+     * Elle a été joignable (JOINTE) — seul l'engagement de venir est rompu.
+     */
+    public RendezVous refuserPresence(Long rdvId) {
+        RendezVous rdv = getOrThrow(rdvId);
+        rdv.setStatutContact(StatutContact.JOINTE);
+        rdv.setStatutConfirmation(StatutConfirmation.NON_CONFIRMEE);
+        rdv.setDateConfirmation(null);
+        return rendezVousRepository.save(rdv);
+    }
+
     public GroupeVaccinalResume filtrerGroupeVaccinal(
             Long cspsId, String typeVaccin, LocalDate dateDebut, LocalDate dateFin) {
         List<RendezVous> eligibles = rendezVousRepository

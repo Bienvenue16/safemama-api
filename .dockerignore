@@ -1,0 +1,12 @@
+target/
+.mvn/
+.env
+.env.*
+!.env.example
+.git
+.gitignore
+HELP.md
+README.md
+Dockerfile
+docker-compose.yml
+*.md

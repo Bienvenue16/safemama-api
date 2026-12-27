@@ -16,6 +16,11 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.responses.ApiResponse;
+import io.swagger.v3.oas.annotations.responses.ApiResponses;
+import io.swagger.v3.oas.annotations.security.SecurityRequirement;
+import io.swagger.v3.oas.annotations.tags.Tag;
 import safemama.common.exception.ForbiddenAccessException;
 import safemama.rendezvous.dto.BilanAscRequest;
 import safemama.rendezvous.dto.GroupeVaccinalResume;
@@ -25,8 +30,10 @@ import safemama.rendezvous.service.RendezVousVaccinationAscService;
 import safemama.security.config.AuthenticatedUser;
 
 @RestController
-@RequestMapping("/api/v1/module3")
+@RequestMapping("/api/v1/rendezvous")
 @PreAuthorize("hasAnyRole('ADMIN','AGENT_SANTE','ASC')")
+@Tag(name = "Rendez-vous & Visites ASC", description = "Confirmations de rendez-vous, groupes vaccinaux, rattrapage et transmissions ASC")
+@SecurityRequirement(name = "bearerAuth")
 public class RendezVousVaccinationAscController {
 
     private final RendezVousVaccinationAscService service;
@@ -35,7 +42,12 @@ public class RendezVousVaccinationAscController {
         this.service = service;
     }
 
-    @PostMapping("/rendez-vous/{id}/confirmer")
+    @PostMapping("/{id}/confirmer")
+    @Operation(summary = "Confirmer (ou annuler) la présence d'un rendez-vous")
+    @ApiResponses({
+            @ApiResponse(responseCode = "200", description = "Rendez-vous mis à jour"),
+            @ApiResponse(responseCode = "404", description = "Rendez-vous introuvable"),
+    })
     public ResponseEntity<RendezVous> confirmer(
             @PathVariable Long id,
             @RequestParam(defaultValue = "true") boolean jointe) {
@@ -43,6 +55,11 @@ public class RendezVousVaccinationAscController {
     }
 
     @GetMapping("/vaccination/groupe")
+    @Operation(summary = "Filtrer le groupe vaccinal d'un CSPS")
+    @ApiResponses({
+            @ApiResponse(responseCode = "200", description = "Groupe vaccinal filtré"),
+            @ApiResponse(responseCode = "403", description = "Accès refusé pour ce CSPS"),
+    })
     public ResponseEntity<GroupeVaccinalResume> groupeVaccinal(
             @RequestParam Long cspsId,
             @RequestParam(required = false) String typeVaccin,
@@ -53,7 +70,12 @@ public class RendezVousVaccinationAscController {
         return ResponseEntity.ok(service.filtrerGroupeVaccinal(cspsId, typeVaccin, dateDebut, dateFin));
     }
 
-    @PostMapping("/rendez-vous/{id}/rattrapage")
+    @PostMapping("/{id}/rattrapage")
+    @Operation(summary = "Planifier un rattrapage vaccinal")
+    @ApiResponses({
+            @ApiResponse(responseCode = "200", description = "Rattrapage planifié"),
+            @ApiResponse(responseCode = "404", description = "Rendez-vous introuvable"),
+    })
     public ResponseEntity<RendezVous> rattrapage(
             @PathVariable Long id,
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate dateObservation) {
@@ -62,6 +84,11 @@ public class RendezVousVaccinationAscController {
     }
 
     @GetMapping("/asc/non-jointes")
+    @Operation(summary = "Lister les rendez-vous non jointes d'un CSPS")
+    @ApiResponses({
+            @ApiResponse(responseCode = "200", description = "Liste des non jointes"),
+            @ApiResponse(responseCode = "403", description = "Accès refusé pour ce CSPS"),
+    })
     public ResponseEntity<List<RendezVous>> nonJointes(
             @RequestParam Long cspsId,
             @AuthenticationPrincipal AuthenticatedUser currentUser) {
@@ -70,6 +97,11 @@ public class RendezVousVaccinationAscController {
     }
 
     @PostMapping("/asc/transmettre")
+    @Operation(summary = "Transmettre les non jointes à l'agent ASC")
+    @ApiResponses({
+            @ApiResponse(responseCode = "200", description = "Nombre de dossiers transmis"),
+            @ApiResponse(responseCode = "403", description = "Accès refusé pour ce CSPS"),
+    })
     public ResponseEntity<Map<String, Object>> transmettre(
             @RequestParam Long cspsId,
             @AuthenticationPrincipal AuthenticatedUser currentUser) {
@@ -78,7 +110,13 @@ public class RendezVousVaccinationAscController {
         return ResponseEntity.ok(Map.of("cspsId", cspsId, "dossiersTransmis", count));
     }
 
-    @PostMapping("/asc/rendez-vous/{id}/bilan")
+    @PostMapping("/{id}/bilan")
+    @Operation(summary = "Enregistrer le bilan de visite ASC d'un rendez-vous")
+    @ApiResponses({
+            @ApiResponse(responseCode = "200", description = "Bilan enregistré"),
+            @ApiResponse(responseCode = "403", description = "Accès refusé pour cet ASC"),
+            @ApiResponse(responseCode = "404", description = "Rendez-vous introuvable"),
+    })
     public ResponseEntity<BilanVisiteAsc> bilanAsc(
             @PathVariable Long id,
             @RequestBody BilanAscRequest req,

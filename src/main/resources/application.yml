@@ -85,5 +85,3 @@ chatbot:
       max-length: 2000
   urgence:
     numero: "112"
-  module4:
-    enabled: false
