@@ -154,7 +154,7 @@ cp .env.example .env
 #   → définir JWT_SECRET (openssl rand -base64 32) et les valeurs de dev
 
 # 2. Base de données PostgreSQL 15+ locale — Option A ci-dessus (sans Docker)
-#    → vérifier : psql "postgresql://safemama:<pwd>@localhost:5433/safemama_db" -c "SELECT 1;"
+#    → vérifier : psql "postgresql://safemama:Safemama2026!@localhost:5433/safemama_db" -c "SELECT 1;"
 
 # 3. Build + tests
 export JAVA_HOME=/chemin/vers/jdk21
@@ -163,7 +163,7 @@ export JAVA_HOME=/chemin/vers/jdk21
 # 4. Lancement — directement via le jar (aucune conteneurisation requise)
 java -jar target/safemama-api-0.0.1-SNAPSHOT.jar
 #    Variables dev attendues (sinon défauts dev) :
-#    SPRING_PROFILES_ACTIVE=dev  DB_HOST=localhost  DB_PORT=5433  DB_NAME=safemama_db  DB_USER=safemama  DB_PASSWORD=<pwd>
+#    SPRING_PROFILES_ACTIVE=dev  DB_HOST=localhost  DB_PORT=5433  DB_NAME=safemama_db  DB_USER=safemama  DB_PASSWORD=Safemama2026!
 ```
 
 ### Windows (PowerShell)
