@@ -185,5 +185,7 @@ $env:JWT_SECRET = "<cleBase64De32OctetsMinimum>"
 
 # 4. Lancement — directement via le jar
 java -jar target\safemama-api-0.0.1-SNAPSHOT.jar
+
+**Acceder a l'API:**http://localhost:8080/swagger-ui/index.html
 ```
 
