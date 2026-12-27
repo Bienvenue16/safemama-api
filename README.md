@@ -67,7 +67,7 @@ psql "postgresql://safemama:<motDePasseFort>@localhost:5432/safemama_db" -c "SEL
 
 ```powershell
 # Windows (PowerShell) :
-& "C:\Program Files\PostgreSQL\15\bin\psql.exe" "postgresql://safemama:<motDePasseFort>@localhost:5432/safemama_db" -c "SELECT 1;"
+& "C:\Program Files\PostgreSQL\15\bin\psql.exe" "postgresql://safemama:Safemama2026!@localhost:5432/safemama_db" -c "SELECT 1;"
 ```
 
 Puis configurer les variables d'environnement (Option A ou B) :
