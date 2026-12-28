@@ -15,7 +15,11 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.MissingServletRequestParameterException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
+import org.springframework.web.HttpMediaTypeNotSupportedException;
+import org.springframework.web.HttpRequestMethodNotSupportedException;
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
+import org.springframework.web.servlet.NoHandlerFoundException;
+import org.springframework.web.servlet.resource.NoResourceFoundException;
 
 import jakarta.servlet.http.HttpServletRequest;
 import lombok.extern.slf4j.Slf4j;
@@ -149,6 +153,59 @@ public class GlobalExceptionHandler {
                 HttpStatus.CONFLICT,
                 "CONFLICT",
                 "Conflit de données : une ressource identique ou une mise à jour concurrente existe déjà",
+                request,
+                null
+        );
+    }
+
+    /**
+     * Route inconnue : retourne 404 NOT_FOUND sans exposer de détails internes.
+     * (NoHandlerFoundException : aucune méthode n'accepte cette URL ;
+     * NoResourceFoundException : la ressource statique demandée est introuvable.)
+     */
+    @ExceptionHandler({ NoHandlerFoundException.class, NoResourceFoundException.class })
+    public ResponseEntity<ApiErrorResponse> handleUnhandledRoute(
+            Exception ex,
+            HttpServletRequest request
+    ) {
+        return buildResponse(
+                HttpStatus.NOT_FOUND,
+                "NOT_FOUND",
+                "Route introuvable",
+                request,
+                null
+        );
+    }
+
+    /**
+     * Verbe HTTP non autorisé sur une route existante : retourne 405 METHOD_NOT_ALLOWED.
+     */
+    @ExceptionHandler(HttpRequestMethodNotSupportedException.class)
+    public ResponseEntity<ApiErrorResponse> handleMethodNotAllowed(
+            HttpRequestMethodNotSupportedException ex,
+            HttpServletRequest request
+    ) {
+        return buildResponse(
+                HttpStatus.METHOD_NOT_ALLOWED,
+                "METHOD_NOT_ALLOWED",
+                "Méthode non autorisée",
+                request,
+                null
+        );
+    }
+
+    /**
+     * Content-Type non supporté par une route : retourne 415 UNSUPPORTED_MEDIA_TYPE.
+     */
+    @ExceptionHandler(HttpMediaTypeNotSupportedException.class)
+    public ResponseEntity<ApiErrorResponse> handleMediaTypeNotSupported(
+            HttpMediaTypeNotSupportedException ex,
+            HttpServletRequest request
+    ) {
+        return buildResponse(
+                HttpStatus.UNSUPPORTED_MEDIA_TYPE,
+                "UNSUPPORTED_MEDIA_TYPE",
+                "Type de contenu non supporté",
                 request,
                 null
         );
