@@ -124,7 +124,11 @@ public class RendezVousVaccinationAscService {
     }
 
     public List<RendezVous> listerNonJointes(Long cspsId) {
-        return rendezVousRepository.findByCspsIdAndStatutContact(cspsId, StatutContact.NON_JOINTE);
+        // Exclut les rendez-vous déjà transmis à l'ASC (transmisAsc = true) :
+        // après une transmission réussie, ils ne doivent plus apparaître
+        // dans la liste des rendez-vous à transmettre.
+        return rendezVousRepository.findByCspsIdAndStatutContactAndTransmisAscFalse(
+                cspsId, StatutContact.NON_JOINTE);
     }
 
     public int transmettreNonJointesAsc(Long cspsId) {
