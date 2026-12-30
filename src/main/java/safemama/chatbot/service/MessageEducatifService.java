@@ -1,105 +1,123 @@
 package safemama.chatbot.service;
 
 import java.time.LocalDateTime;
+import java.util.Comparator;
 import java.util.List;
 import java.util.UUID;
+import java.util.stream.Collectors;
 
-import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import lombok.RequiredArgsConstructor;
 import safemama.chatbot.dto.MessageEducatifDTO;
+import safemama.chatbot.dto.MessageEducatifRequest;
 import safemama.chatbot.model.MessageEducatif;
-import safemama.chatbot.model.RoleUtilisateur;
-import safemama.chatbot.port.CurrentUserPort;
-import safemama.chatbot.port.dto.UtilisateurConnecte;
+import safemama.security.entity.Utilisateur;
+import safemama.security.repository.UtilisateurRepository;
 import safemama.chatbot.repository.MessageEducatifRepository;
-import safemama.common.exception.BusinessException;
 import safemama.common.exception.ResourceNotFoundException;
 
+/**
+ * Gestion CRUD des conseils éducatifs (messages_educatifs).
+ *
+ * <p>Sémantique de visibilité :</p>
+ * <ul>
+ *   <li>Administrateur : liste complète (brouillons + publiés)</li>
+ *   <li>Autres rôles authentifiés : uniquement les conseils publiés</li>
+ * </ul>
+ */
 @Service
 public class MessageEducatifService {
 
-    private final MessageEducatifRepository repository;
-    private final CurrentUserPort currentUserPort;
+    private final MessageEducatifRepository messageEducatifRepository;
+    private final UtilisateurRepository utilisateurRepository;
 
-    public MessageEducatifService(MessageEducatifRepository repository, CurrentUserPort currentUserPort) {
-        this.repository = repository;
-        this.currentUserPort = currentUserPort;
+    @org.springframework.beans.factory.annotation.Autowired
+    public MessageEducatifService(MessageEducatifRepository messageEducatifRepository,
+                                  @org.springframework.beans.factory.annotation.Qualifier("utilisateurRepository")
+                                  UtilisateurRepository utilisateurRepository) {
+        this.messageEducatifRepository = messageEducatifRepository;
+        this.utilisateurRepository = utilisateurRepository;
     }
 
     @Transactional(readOnly = true)
-    public List<MessageEducatifDTO> lister() {
-        UtilisateurConnecte user = currentUserPort.getUtilisateurCourant();
-        List<MessageEducatif> items = (user.role() == RoleUtilisateur.PATIENTE || user.role() == RoleUtilisateur.AGENT)
-                ? repository.findByPublieTrue()
-                : repository.findAll();
-        return items.stream().map(this::toDTO).toList();
+    public List<MessageEducatifDTO> lister(boolean isAdmin) {
+        return messageEducatifRepository.findAll().stream()
+                .filter(m -> isAdmin || m.isPublie())
+                .sorted(Comparator.comparing(MessageEducatif::getDatePublication,
+                        Comparator.nullsLast(Comparator.reverseOrder())))
+                .map(this::toDTO)
+                .collect(Collectors.toList());
+    }
+
+    @Transactional(readOnly = true)
+    public MessageEducatifDTO consulter(UUID id, boolean isAdmin) {
+        MessageEducatif item = messageEducatifRepository.findById(id)
+                .orElseThrow(() -> new ResourceNotFoundException("Conseil éducatif introuvable"));
+
+        // Un non-administrateur ne doit pas pouvoir lire un brouillon
+        if (!isAdmin && !item.isPublie()) {
+            throw new ResourceNotFoundException("Conseil éducatif introuvable");
+        }
+        return toDTO(item);
     }
 
     @Transactional
-    public MessageEducatifDTO creer(MessageEducatifDTO dto) {
-        UtilisateurConnecte user = currentUserPort.getUtilisateurCourant();
-        if (user.role() != RoleUtilisateur.MEDECIN && user.role() != RoleUtilisateur.ADMIN) {
-            throw new AccessDeniedException("Seuls les agents de santé et administrateurs peuvent créer un conseil.");
-        }
-        validerChamps(dto);
-
+    public MessageEducatifDTO creer(MessageEducatifRequest request, Long auteurId) {
         MessageEducatif entity = new MessageEducatif();
-        entity.setTitre(dto.titre().trim());
-        entity.setContenu(dto.contenu().trim());
-        entity.setCategorie(dto.categorie() != null ? dto.categorie().trim() : null);
-        entity.setReferenceSource(dto.referenceSource() != null ? dto.referenceSource().trim() : null);
-        boolean publie = dto.publie();
-        entity.setPublie(publie);
-        entity.setMedecinAuteurId(user.id());
-        if (publie) {
-            entity.setDatePublication(LocalDateTime.now());
-        }
-        return toDTO(repository.save(entity));
+        entity.setTitre(request.titre().trim());
+        entity.setContenu(request.contenu().trim());
+        entity.setCategorie(request.categorie().trim());
+        entity.setReferenceSource(request.referenceSource() != null ? request.referenceSource().trim() : null);
+        entity.setPublie(request.publie());
+        // L'ID auteur est toujours présent (contrainte NOT NULL) : c'est l'utilisateur connecté.
+        entity.setMedecinAuteurId(auteurId);
+        entity.setDatePublication(request.publie() ? LocalDateTime.now() : null);
+
+        MessageEducatif saved = messageEducatifRepository.save(entity);
+        return toDTO(saved);
     }
 
     @Transactional
-    public MessageEducatifDTO mettreAJour(UUID id, MessageEducatifDTO dto) {
-        UtilisateurConnecte user = currentUserPort.getUtilisateurCourant();
-        MessageEducatif entity = repository.findById(id)
-                .orElseThrow(() -> new ResourceNotFoundException("Conseil éducatif introuvable : " + id));
-        if (user.role() == RoleUtilisateur.MEDECIN && !entity.getMedecinAuteurId().equals(user.id())) {
-            throw new AccessDeniedException("Un agent de santé ne peut modifier que ses propres brouillons.");
-        }
-        validerChamps(dto);
+    public MessageEducatifDTO mettreAJour(UUID id, MessageEducatifRequest request) {
+        MessageEducatif item = messageEducatifRepository.findById(id)
+                .orElseThrow(() -> new ResourceNotFoundException("Conseil éducatif introuvable"));
 
-        entity.setTitre(dto.titre().trim());
-        entity.setContenu(dto.contenu().trim());
-        entity.setCategorie(dto.categorie() != null ? dto.categorie().trim() : null);
-        entity.setReferenceSource(dto.referenceSource() != null ? dto.referenceSource().trim() : null);
-        if (user.role() == RoleUtilisateur.ADMIN || user.role() == RoleUtilisateur.MEDECIN) {
-            if (dto.publie() && !entity.isPublie()) {
-                entity.setDatePublication(LocalDateTime.now());
-            }
-            entity.setPublie(dto.publie());
+        item.setTitre(request.titre().trim());
+        item.setContenu(request.contenu().trim());
+        item.setCategorie(request.categorie().trim());
+        item.setReferenceSource(request.referenceSource() != null ? request.referenceSource().trim() : null);
+        item.setPublie(request.publie());
+
+        if (!request.publie()) {
+            item.setDatePublication(null);
+        } else if (item.getDatePublication() == null) {
+            item.setDatePublication(LocalDateTime.now());
         }
-        return toDTO(repository.save(entity));
+
+        MessageEducatif saved = messageEducatifRepository.save(item);
+        return toDTO(saved);
     }
 
     @Transactional
     public void supprimer(UUID id) {
-        if (!repository.existsById(id)) {
-            throw new ResourceNotFoundException("Conseil éducatif introuvable : " + id);
-        }
-        repository.deleteById(id);
+        MessageEducatif item = messageEducatifRepository.findById(id)
+                .orElseThrow(() -> new ResourceNotFoundException("Conseil éducatif introuvable"));
+        messageEducatifRepository.delete(item);
     }
 
-    private void validerChamps(MessageEducatifDTO dto) {
-        if (dto == null || dto.titre() == null || dto.titre().isBlank()) {
-            throw new BusinessException("Le titre du conseil éducatif est obligatoire.");
+    private MessageEducatifDTO toDTO(MessageEducatif entity) {
+        String auteurNom = null;
+        String auteurFonction = null;
+        if (entity.getMedecinAuteurId() != null) {
+            Utilisateur u = utilisateurRepository.findById(entity.getMedecinAuteurId()).orElse(null);
+            if (u != null) {
+                auteurNom = (u.getPrenom() != null ? u.getPrenom() + " " : "") + (u.getNom() != null ? u.getNom() : "");
+                auteurNom = auteurNom.isBlank() ? null : auteurNom.trim();
+                auteurFonction = u.getFonction();
+            }
         }
-        if (dto.contenu() == null || dto.contenu().isBlank()) {
-            throw new BusinessException("Le contenu du conseil éducatif est obligatoire.");
-        }
-    }
-
-    public MessageEducatifDTO toDTO(MessageEducatif entity) {
         return new MessageEducatifDTO(
                 entity.getId(),
                 entity.getTitre(),
@@ -108,7 +126,9 @@ public class MessageEducatifService {
                 entity.getReferenceSource(),
                 entity.isPublie(),
                 entity.getMedecinAuteurId(),
-                entity.getDatePublication()
+                entity.getDatePublication(),
+                auteurNom,
+                auteurFonction
         );
     }
 }

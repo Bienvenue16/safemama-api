@@ -16,12 +16,11 @@ public interface RendezVousRepository extends JpaRepository<RendezVous, Long> {
 
     List<RendezVous> findByCspsIdAndStatutContact(Long cspsId, StatutContact statutContact);
 
-    List<RendezVous> findByCspsIdAndStatutContactAndTransmisAscFalse(
-            Long cspsId, StatutContact statutContact);
-
     List<RendezVous> findByCspsIdAndTransmisAscTrue(Long cspsId);
 
     List<RendezVous> findByDateHeurePrevueBetween(LocalDateTime debut, LocalDateTime fin);
 
     List<RendezVous> findByCspsIdAndDateHeurePrevueBetween(Long cspsId, LocalDateTime debut, LocalDateTime fin);
+
+    List<RendezVous> findByCspsId(Long cspsId);
 }

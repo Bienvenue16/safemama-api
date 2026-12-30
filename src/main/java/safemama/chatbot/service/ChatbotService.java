@@ -199,7 +199,8 @@ public class ChatbotService implements IChatbotOperations {
         return new MessageEducatifDTO(
                 saved.getId(), saved.getTitre(), saved.getContenu(),
                 saved.getCategorie(), saved.getReferenceSource(),
-                saved.isPublie(), saved.getMedecinAuteurId(), saved.getDatePublication()
+                saved.isPublie(), saved.getMedecinAuteurId(), saved.getDatePublication(),
+                user.nomComplet(), user.fonction()
         );
     }
 

@@ -101,8 +101,13 @@ public class SecurityConfig {
                                 writeErrorResponse(res, req, jsonMapper, HttpStatus.FORBIDDEN, "ACCESS_DENIED", "Accès refusé"))
                 )
                 .authorizeHttpRequests(auth -> auth
-                        // Endpoints publics uniquement : connexion, webhook Plivo (sécurisé par secret) + Swagger
+                        // Endpoints publics uniquement : connexion, réinitialisation de mot de passe,
+                        // webhook Plivo (sécurisé par secret) + Swagger
                         .requestMatchers("/api/v1/auth/login").permitAll()
+                        .requestMatchers(
+                                "/api/v1/auth/reset-password/request",
+                                "/api/v1/auth/reset-password/confirm"
+                        ).permitAll()
                         .requestMatchers(HttpMethod.POST, "/api/v1/communications/webhooks/plivo/dtmf").permitAll()
                         .requestMatchers("/swagger-ui.html", "/swagger-ui/**", "/v3/api-docs/**").permitAll()
                         // Zone d'administration strictement réservée au rôle ADMIN

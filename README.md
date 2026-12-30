@@ -48,14 +48,6 @@ sudo -u postgres psql
 psql "postgresql://safemama:<motDePasseFort>@localhost:5432/safemama_db" -c "SELECT 1;"
 ```
 
-<<<<<<< HEAD
-=======
-```powershell
-# Windows (PowerShell) :
-& "C:\Program Files\PostgreSQL\15\bin\psql.exe" "postgresql://safemama:Safemama2026!@localhost:5432/safemama_db" -c "SELECT 1;"
-```
-
->>>>>>> 1f5e5883bf34a59da41e635556bdde620798822f
 Puis configurer les variables d'environnement (Option A ou B) :
 
 | Variable | Rôle | Défaut |
@@ -138,14 +130,9 @@ psql "postgresql://${DB_USER}:<motDePasseFort>@localhost:${DB_PORT:-5432}/${DB_N
 cp .env.example .env
 #   → définir JWT_SECRET (openssl rand -base64 32) et les valeurs de dev
 
-<<<<<<< HEAD
 # 2. Base de données PostgreSQL 17 locale — Option A ci-dessus (sans Docker)
 #    (ou Option B si vous préférez Docker)
 #    → vérifier : psql "postgresql://safemama:<pwd>@localhost:5433/safemama_db" -c "SELECT 1;"
-=======
-# 2. Base de données PostgreSQL 15+ locale — Option A ci-dessus (sans Docker)
-#    → vérifier : psql "postgresql://safemama:Safemama2026!@localhost:5433/safemama_db" -c "SELECT 1;"
->>>>>>> 1f5e5883bf34a59da41e635556bdde620798822f
 
 # 3. Build + tests
 export JAVA_HOME=/chemin/vers/jdk21
@@ -154,13 +141,7 @@ export JAVA_HOME=/chemin/vers/jdk21
 # 4. Lancement — directement via le jar (aucune conteneurisation requise)
 java -jar target/safemama-api-0.0.1-SNAPSHOT.jar
 #    Variables dev attendues (sinon défauts dev) :
-<<<<<<< HEAD
 #    SPRING_PROFILES_ACTIVE=dev  DB_HOST=localhost  DB_PORT=5433  DB_NAME=safemama_db  DB_USER=safemama  DB_PASSWORD=<pwd>
-
-API: http://localhost:8080/swagger-ui/index.html
-=======
-#    SPRING_PROFILES_ACTIVE=dev  DB_HOST=localhost  DB_PORT=5433  DB_NAME=safemama_db  DB_USER=safemama  DB_PASSWORD=Safemama2026!
->>>>>>> 1f5e5883bf34a59da41e635556bdde620798822f
 ```
 
 En développement, le profil `dev` active `BootstrapAdminRunner` (compte admin initial, `BOOTSTRAP_ADMIN_PHONE` / `BOOTSTRAP_ADMIN_PASSWORD`) et utilise les passerelles **mock** (aucun appel réel Orange/BBG/Plivo). Swagger est activé en dev (`GET /swagger-ui.html`).
@@ -169,7 +150,6 @@ En développement, le profil `dev` active `BootstrapAdminRunner` (compte admin i
 
 ## Endpoints (`/api/v1/...`)
 
-<<<<<<< HEAD
 Tous les endpoints sont servis sous le préfixe `/api/v1`. L'authentification se fait via `Authorization: Bearer <accessToken>` ; sans token → **401**, avec un rôle insuffisant → **403**. Réponses d'erreur uniformes (format `ApiErrorResponse`) avec `code` / `message` / `fieldErrors`. La documentation interactive Swagger est désactivée en prod (`SWAGGER_ENABLED=false`).
 
 À la racine de l'API, les rejets de route renvoient aussi des codes uniformes : route inconnue → **404** `NOT_FOUND` (« Route introuvable »), verbe non autorisé sur une route existante → **405** `METHOD_NOT_ALLOWED`, `Content-Type` non supporté → **415** `UNSUPPORTED_MEDIA_TYPE`. Les erreurs inattendues → **500** `INTERNAL_ERROR` (toujours journalisées côté serveur, jamais exposées au client).
@@ -325,12 +305,6 @@ src/main/java/safemama/
 ├── suivi/          — CPN/PEV, calendrier, exports PDF/Excel
 ├── Entity/, Repository/, config/ — entités JPA partagées et configuration
 └── SafemamaApiApplication.java  — point d'entrée
-=======
-# 4. Lancement — directement via le jar
-java -jar target\safemama-api-0.0.1-SNAPSHOT.jar
-
-Acceder a l'API:http://localhost:8080/swagger-ui/index.html
->>>>>>> 1f5e5883bf34a59da41e635556bdde620798822f
 ```
 
 ## Tests et validation

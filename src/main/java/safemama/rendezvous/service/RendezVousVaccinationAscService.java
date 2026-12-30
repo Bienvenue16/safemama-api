@@ -25,6 +25,7 @@ import safemama.rendezvous.entity.TypeRendezVous;
 import safemama.rendezvous.entity.TypeVaccinPev;
 import safemama.rendezvous.repository.BilanVisiteAscRepository;
 import safemama.rendezvous.repository.RendezVousRepository;
+import safemama.Repository.PatienteRepository;
 
 @Service
 @Transactional
@@ -36,14 +37,17 @@ public class RendezVousVaccinationAscService {
     private final RendezVousRepository rendezVousRepository;
     private final BilanVisiteAscRepository bilanVisiteAscRepository;
     private final ObjectProvider<RegleCalendrierService> regleCalendrierServiceProvider;
+    private final PatienteRepository patienteRepository;
 
     public RendezVousVaccinationAscService(
             RendezVousRepository rendezVousRepository,
             BilanVisiteAscRepository bilanVisiteAscRepository,
-            ObjectProvider<RegleCalendrierService> regleCalendrierServiceProvider) {
+            ObjectProvider<RegleCalendrierService> regleCalendrierServiceProvider,
+            PatienteRepository patienteRepository) {
         this.rendezVousRepository = rendezVousRepository;
         this.bilanVisiteAscRepository = bilanVisiteAscRepository;
         this.regleCalendrierServiceProvider = regleCalendrierServiceProvider;
+        this.patienteRepository = patienteRepository;
     }
 
     public RendezVous confirmerPresence(Long rdvId, boolean jointe) {
@@ -124,11 +128,7 @@ public class RendezVousVaccinationAscService {
     }
 
     public List<RendezVous> listerNonJointes(Long cspsId) {
-        // Exclut les rendez-vous déjà transmis à l'ASC (transmisAsc = true) :
-        // après une transmission réussie, ils ne doivent plus apparaître
-        // dans la liste des rendez-vous à transmettre.
-        return rendezVousRepository.findByCspsIdAndStatutContactAndTransmisAscFalse(
-                cspsId, StatutContact.NON_JOINTE);
+        return rendezVousRepository.findByCspsIdAndStatutContact(cspsId, StatutContact.NON_JOINTE);
     }
 
     public int transmettreNonJointesAsc(Long cspsId) {
@@ -205,5 +205,61 @@ public class RendezVousVaccinationAscService {
     private RendezVous getOrThrow(Long id) {
         return rendezVousRepository.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Rendez-vous introuvable : " + id));
+    }
+
+    /**
+     * Lister les rendez-vous d'un CSPS (avec info patiente, jamais inventée).
+     * Si cspsId est null, retourne tous les rendez-vous (admin uniquement).
+     */
+    @Transactional(readOnly = true)
+    public java.util.List<safemama.rendezvous.dto.RendezVousListItemDTO> listerRendezVous(
+            Long cspsId, LocalDate dateDebut, LocalDate dateFin) {
+
+        java.util.List<RendezVous> vus;
+        if (dateDebut != null && dateFin != null) {
+            if (cspsId != null) {
+                vus = rendezVousRepository.findByCspsIdAndDateHeurePrevueBetween(
+                        cspsId, dateDebut.atStartOfDay(), dateFin.atTime(23, 59, 59));
+            } else {
+                vus = rendezVousRepository.findByDateHeurePrevueBetween(
+                        dateDebut.atStartOfDay(), dateFin.atTime(23, 59, 59));
+            }
+        } else if (cspsId != null) {
+            vus = rendezVousRepository.findByCspsId(cspsId);
+        } else {
+            vus = rendezVousRepository.findAll();
+        }
+
+        return vus.stream()
+                .sorted(java.util.Comparator.comparing(RendezVous::getDateHeurePrevue))
+                .map(rdv -> toListItem(rdv))
+                .toList();
+    }
+
+    private safemama.rendezvous.dto.RendezVousListItemDTO toListItem(RendezVous rdv) {
+        String prenom = null;
+        String nom = null;
+        try {
+            safemama.Entity.Patiente p = patienteRepository.findById(rdv.getPatienteId()).orElse(null);
+            if (p != null) {
+                prenom = p.getPrenom();
+                nom = p.getNom();
+            }
+        } catch (Exception ignored) { /* ignorer — patiente absente de la BDD */ }
+        return new safemama.rendezvous.dto.RendezVousListItemDTO(
+                rdv.getId(),
+                rdv.getPatienteId(),
+                prenom,
+                nom,
+                rdv.getTypeRendezVous(),
+                rdv.getTypeVaccin(),
+                rdv.getDateHeurePrevue(),
+                rdv.getStatutContact(),
+                rdv.getStatutConfirmation(),
+                rdv.getDateConfirmation(),
+                rdv.getDateRattrapageProposee(),
+                rdv.isAlerteImmunite(),
+                rdv.isTransmisAsc(),
+                rdv.getDateTransmissionAsc());
     }
 }

@@ -11,5 +11,7 @@ public record MessageEducatifDTO(
         String referenceSource,
         boolean publie,
         Long medecinAuteurId,
-        LocalDateTime datePublication
+        LocalDateTime datePublication,
+        String auteurNom,
+        String auteurFonction
 ) {}

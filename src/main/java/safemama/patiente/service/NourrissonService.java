@@ -75,17 +75,9 @@ public class NourrissonService {
             );
         }
 
-        LocalDate aujourdhui = LocalDate.now();
-
-        if (request.dateNaissance().isAfter(aujourdhui)) {
+        if (request.dateNaissance().isAfter(LocalDate.now())) {
             throw new BusinessException(
                     "La date de naissance ne peut pas être dans le futur."
-            );
-        }
-
-        if (request.dateNaissance().isBefore(aujourdhui.minusYears(5))) {
-            throw new BusinessException(
-                    "La date de naissance est trop ancienne : un nourrisson ne peut pas avoir plus de 5 ans."
             );
         }
 

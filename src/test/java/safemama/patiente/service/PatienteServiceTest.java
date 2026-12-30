@@ -31,6 +31,8 @@ import safemama.security.entity.Role;
 import safemama.security.entity.Utilisateur;
 import safemama.security.repository.UtilisateurRepository;
 import safemama.Repository.PatienteRepository;
+import safemama.Repository.DossierSuiviRepository;
+import safemama.Repository.ConsultationRepository;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.any;
@@ -47,6 +49,12 @@ class PatienteServiceTest {
 
     @Mock
     private CspsRepository cspsRepository;
+
+    @Mock
+    private DossierSuiviRepository dossierSuiviRepository;
+
+    @Mock
+    private ConsultationRepository consultationRepository;
 
     @InjectMocks
     private PatienteService patienteService;

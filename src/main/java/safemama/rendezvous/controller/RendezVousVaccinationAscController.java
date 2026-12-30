@@ -133,4 +133,27 @@ public class RendezVousVaccinationAscController {
             throw new ForbiddenAccessException("Accès refusé pour le CSPS " + cspsId);
         }
     }
+
+    @GetMapping
+    @Operation(summary = "Lister les rendez-vous d'un CSPS", description = "Retourne les rendez-vous du CSPS de l'agent (ou ?cspsId= pour l'admin), filtrés optionnellement par période")
+    @ApiResponses({
+            @ApiResponse(responseCode = "200", description = "Liste des rendez-vous"),
+            @ApiResponse(responseCode = "403", description = "Accès refusé pour ce CSPS"),
+    })
+    public ResponseEntity<List<safemama.rendezvous.dto.RendezVousListItemDTO>> lister(
+            @RequestParam(required = false) Long cspsId,
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate dateDebut,
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate dateFin,
+            @AuthenticationPrincipal AuthenticatedUser currentUser) {
+        Long effectiveCspsId;
+        if (currentUser != null && currentUser.isAdmin()) {
+            effectiveCspsId = cspsId; // null → tous les rendez-vous
+        } else {
+            if (currentUser == null || currentUser.cspsId() == null) {
+                return ResponseEntity.ok(List.of());
+            }
+            effectiveCspsId = currentUser.cspsId();
+        }
+        return ResponseEntity.ok(service.listerRendezVous(effectiveCspsId, dateDebut, dateFin));
+    }
 }
